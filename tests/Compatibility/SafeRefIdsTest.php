@@ -21,15 +21,18 @@ test('documents of a JSON list or object with plain ids are accepted', function 
 })->with([
     'list' => ['[{"ref_id": "650000000000000000000001"}, {"ref_id": null}, {"text": "no id"}]'],
     'object' => ['{"first": {"ref_id": "plain-id"}}'],
+    'integer ref_id (an integer _id of the target)' => ['[{"ref_id": 7}]'],
 ]);
 
-test('payloads that are not a JSON string, or that hold a non plain id, are rejected', function (mixed $payload, string $message) {
-    expect(fn () => SyncHelper::assertSafeRefIds('navigation', $payload))->toThrow(InvalidRequestException::class, $message);
+test('payloads that are not a JSON string, or that hold a non plain id, are rejected', function (mixed $payload, string $message, array $idKeys = ['ref_id']) {
+    expect(fn () => SyncHelper::assertSafeRefIds('navigation', $payload, $idKeys))->toThrow(InvalidRequestException::class, $message);
 })->with([
     'array' => [[['ref_id' => ['$ne' => null]]], "Invalid payload for relationship 'navigation': expected a JSON string, got array."],
     'operator in a list' => ['[{"ref_id": {"$ne": null}}]', "Invalid ref_id in relationship 'navigation': expected a string id, got stdClass."],
     'operator in an object' => ['{"x": {"ref_id": {"$ne": null}}}', "Invalid ref_id in relationship 'navigation': expected a string id, got stdClass."],
-    'integer' => ['[{"ref_id": 7}]', "Invalid ref_id in relationship 'navigation': expected a string id, got int."],
+    'decimal' => ['[{"ref_id": 7.5}]', "Invalid ref_id in relationship 'navigation': expected a string id, got float."],
+    'boolean' => ['[{"ref_id": true}]', "Invalid ref_id in relationship 'navigation': expected a string id, got bool."],
+    'integer id of a referenced child' => ['[{"id": 7}]', "Invalid id in relationship 'navigation': expected a string id, got int.", ['id', '_id']],
 ]);
 
 test('referenced relationships check id and _id', function () {

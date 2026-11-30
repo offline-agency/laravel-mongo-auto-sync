@@ -208,7 +208,8 @@ class AnalyseDatabase extends Command
     {
         $typeOnTarget = Arr::get($relation, 'typeOnTarget', 'EmbedsMany');
         foreach ($modelClass::query()->cursor() as $source) {
-            $sourceId = SyncHelper::toString($source->getKey());
+            $sourceKey = SyncHelper::storedKey($source);
+            $sourceId = SyncHelper::toString($sourceKey);
             $repairTargets = [];
 
             foreach (SyncHelper::refIds(Arr::get($source->getAttributes(), $method)) as $refId) {
@@ -221,7 +222,8 @@ class AnalyseDatabase extends Command
                 }
 
                 $backReferences = SyncHelper::refIds(Arr::get($target->getAttributes(), $methodOnTarget));
-                if (in_array($sourceId, $backReferences, true)) {
+                // compared with the type of the key: the integer 123 and the string "123" are two sources
+                if (SyncHelper::intersectIds([$sourceKey], $backReferences) !== []) {
                     continue;
                 }
                 // an EmbedsOne inverse that holds another source: --fix would only move the conflict elsewhere
@@ -242,7 +244,7 @@ class AnalyseDatabase extends Command
 
     /**
      * @param  array<string, mixed>  $relation
-     * @param  list<string>  $repairTargets  existing targets missing the back reference: deleted targets are never recreated
+     * @param  list<int|string>  $repairTargets  existing targets missing the back reference: deleted targets are never recreated
      */
     private function dispatchRepair(MDModel $source, string $method, array $relation, array $repairTargets): void
     {

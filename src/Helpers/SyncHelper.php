@@ -146,10 +146,11 @@ class SyncHelper
     }
 
     /**
-     * Distinct ref_id values (as strings) of an embedded relation value: null, a single mini model or array
-     * (EmbedsOne), or an iterable of mini models or arrays (EmbedsMany).
+     * Distinct ref_id values of an embedded relation value: null, a single mini model or array (EmbedsOne), or an
+     * iterable of mini models or arrays (EmbedsMany). An ObjectId is returned as its hexadecimal string; an integer
+     * stays an integer: 123 and "123" are two documents.
      *
-     * @return list<string>
+     * @return list<int|string>
      */
     public static function refIds(mixed $value): array
     {
@@ -171,11 +172,78 @@ class SyncHelper
                 default => null,
             };
             if (is_string($refId) || $refId instanceof ObjectId) {
-                $ids[] = (string) $refId;
+                $refId = (string) $refId;
+            }
+            if ($refId !== '' && (is_string($refId) || is_int($refId))) {
+                $ids[] = $refId;
             }
         }
 
-        return array_values(array_unique(array_filter($ids, fn (string $id) => $id !== '')));
+        return self::uniqueIds($ids);
+    }
+
+    /**
+     * The key of a document as stored: an integer stays an integer (getKey() is cast to the model's key type,
+     * a string), an ObjectId becomes its hexadecimal string.
+     */
+    public static function storedKey(Model $model): int|string
+    {
+        $key = $model->getAttributes()[$model->getKeyName()] ?? $model->getKey();
+
+        return is_int($key) ? $key : self::toString($key);
+    }
+
+    /**
+     * The identity of an id by BSON type and value, for comparisons: the integer 123 and the string "123" differ,
+     * an ObjectId and its hexadecimal string do not.
+     */
+    public static function idKey(int|string|ObjectId $id): string
+    {
+        return is_int($id) ? 'int:'.$id : 'string:'.$id;
+    }
+
+    /**
+     * Distinct ids, first occurrence kept, compared with idKey().
+     *
+     * @param  iterable<int|string>  $ids
+     * @return list<int|string>
+     */
+    public static function uniqueIds(iterable $ids): array
+    {
+        $unique = [];
+        foreach ($ids as $id) {
+            $unique[self::idKey($id)] ??= $id;
+        }
+
+        return array_values($unique);
+    }
+
+    /**
+     * The ids of $ids that are not in $other, compared with idKey() (array_diff() compares string forms).
+     *
+     * @param  list<int|string>  $ids
+     * @param  list<int|string>  $other
+     * @return list<int|string>
+     */
+    public static function diffIds(array $ids, array $other): array
+    {
+        $exclude = array_flip(array_map(self::idKey(...), $other));
+
+        return array_values(array_filter($ids, fn (int|string $id) => ! isset($exclude[self::idKey($id)])));
+    }
+
+    /**
+     * The ids of $ids that are also in $other, compared with idKey().
+     *
+     * @param  list<int|string>  $ids
+     * @param  list<int|string>  $other
+     * @return list<int|string>
+     */
+    public static function intersectIds(array $ids, array $other): array
+    {
+        $keep = array_flip(array_map(self::idKey(...), $other));
+
+        return array_values(array_filter($ids, fn (int|string $id) => isset($keep[self::idKey($id)])));
     }
 
     /**
@@ -242,8 +310,8 @@ class SyncHelper
 
     /**
      * A relationship payload must be a JSON string; the documents it references may only be identified by a
-     * plain id: a string or null. Operators, composite keys, lists and numbers are rejected before they reach
-     * a query or the database. The documents of a JSON list or object (both are iterated by the parser) are
+     * plain id: a string or null, and for ref_id also an integer (an integer _id of the target). Operators,
+     * composite keys, lists and other numbers are rejected before they reach a query or the database. The documents of a JSON list or object (both are iterated by the parser) are
      * checked; other strings (empty, "null", not JSON) are left to the parser.
      *
      * @param  list<string>  $idKeys  ref_id for embedded relationships, id and _id for referenced ones
@@ -279,7 +347,7 @@ class SyncHelper
             }
             foreach ($idKeys as $idKey) {
                 $id = property_exists($obj, $idKey) ? $obj->{$idKey} : null;
-                if ($id !== null && ! is_string($id)) {
+                if ($id !== null && ! is_string($id) && ! ($idKey === 'ref_id' && is_int($id))) {
                     throw new InvalidRequestException(sprintf(
                         "Invalid %s in relationship '%s': expected a string id, got %s.",
                         $idKey,
@@ -331,14 +399,18 @@ class SyncHelper
     }
 
     /**
-     * Both stored forms of an id (string and ObjectId), to match documents written by either.
+     * Both stored forms of an id (string and ObjectId), to match documents written by either. An integer has one
+     * form: it matches the integer only, never the string of its digits.
      *
-     * @return list<string|ObjectId>
+     * @return list<int|string|ObjectId>
      */
     public static function idVariants(mixed $id): array
     {
         if ($id instanceof ObjectId) {
             return [$id, (string) $id];
+        }
+        if (is_int($id)) {
+            return [$id];
         }
         if (! is_string($id) || $id === '') {
             return [];

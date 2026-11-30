@@ -59,7 +59,8 @@ test('targets whose _id is stored as a hexadecimal string are synced', function 
 dataset('untrusted relationship payloads', [
     'object instead of a list' => [fn () => json_encode(['x' => ['ref_id' => ['$ne' => null], 'text' => 't', 'code' => 'c', 'title' => 'x']])],
     'array instead of a JSON string' => [fn () => [['ref_id' => ['$ne' => null]]]],
-    'integer ref_id' => [fn () => json_encode([['ref_id' => 7, 'text' => 't', 'code' => 'c', 'title' => 'x']])],
+    'decimal ref_id' => [fn () => json_encode([['ref_id' => 7.5, 'text' => 't', 'code' => 'c', 'title' => 'x']])],
+    'boolean ref_id' => [fn () => json_encode([['ref_id' => true, 'text' => 't', 'code' => 'c', 'title' => 'x']])],
 ]);
 
 test('untrusted relationship payloads are rejected before anything is written', function (Closure $payload, bool $background) {
