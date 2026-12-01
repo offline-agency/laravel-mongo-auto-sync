@@ -41,14 +41,15 @@ final class SyncTargetJob implements ShouldQueue
     /**
      * @param  class-string<MDModel>  $sourceClass
      * @param  array<string, mixed>  $relation  one entry of getMongoRelation()
-     * @param  list<string>  $currentTargetIds  targets that must contain the source mini model (upsert)
-     * @param  list<string>  $removedTargetIds  targets that must no longer contain it
+     * @param  int|string  $sourceId  the key of the source as stored (an integer stays an integer)
+     * @param  list<int|string>  $currentTargetIds  targets that must contain the source mini model (upsert)
+     * @param  list<int|string>  $removedTargetIds  targets that must no longer contain it
      * @param  array<string, mixed>  $requestData  values preferred over the stored source when building the mini model (empty for jobs dispatched by the package)
      * @param  array<string, mixed>  $targetAdditionalData
      */
     public function __construct(
         public readonly string $sourceClass,
-        public readonly string $sourceId,
+        public readonly int|string $sourceId,
         public readonly string $method,
         public readonly array $relation,
         public readonly array $currentTargetIds,
@@ -63,14 +64,14 @@ final class SyncTargetJob implements ShouldQueue
 
     /**
      * @param  array<string, mixed>  $relation
-     * @param  list<string>  $currentTargetIds
-     * @param  list<string>  $removedTargetIds
+     * @param  list<int|string>  $currentTargetIds
+     * @param  list<int|string>  $removedTargetIds
      */
     public static function dispatchFor(MDModel $source, string $method, array $relation, array $currentTargetIds, array $removedTargetIds): PendingDispatch
     {
         $job = new self(
             $source::class,
-            SyncHelper::toString($source->getKey()),
+            SyncHelper::storedKey($source),
             $method,
             $relation,
             array_values($currentTargetIds),
@@ -118,13 +119,15 @@ final class SyncTargetJob implements ShouldQueue
 
         $sourceConnection = $context === null ? SyncContext::connectionName(new $this->sourceClass) : $context->connection;
 
-        $source = (new $this->sourceClass)->setConnection($sourceConnection)->newQuery()->find($this->sourceId);
+        // the source by its key with its type (find() would cast an integer key to the model's key type)
+        // @phpstan-ignore argument.type (laravel-mongodb's whereRaw() accepts a filter array)
+        $source = (new $this->sourceClass)->setConnection($sourceConnection)->newQuery()->whereRaw(['_id' => ['$in' => SyncHelper::idVariants($this->sourceId)]])->first();
         $source = $source instanceof MDModel ? $source : null;
 
         // Trust the stored source over the payload: a stale job must not re-add a reference removed meanwhile.
         $stillReferenced = $source === null ? [] : SyncHelper::refIds(Arr::get($source->getAttributes(), $this->method));
-        $upsertIds = array_values(array_intersect($this->currentTargetIds, $stillReferenced));
-        $removeIds = array_values(array_diff(array_unique([...$this->currentTargetIds, ...$this->removedTargetIds]), $stillReferenced));
+        $upsertIds = SyncHelper::intersectIds($this->currentTargetIds, $stillReferenced);
+        $removeIds = SyncHelper::diffIds(SyncHelper::uniqueIds([...$this->currentTargetIds, ...$this->removedTargetIds]), $stillReferenced);
 
         if ($upsertIds === [] && $removeIds === []) {
             return;
@@ -133,11 +136,11 @@ final class SyncTargetJob implements ShouldQueue
         $targets = SyncContext::targetModel($this->sourceClass, $sourceConnection, $modelTarget)->newQuery()
             ->whereIn('id', [...$upsertIds, ...$removeIds])
             ->get()
-            ->keyBy(fn (MDModel $target) => SyncHelper::toString($target->getKey()));
+            ->keyBy(fn (MDModel $target) => SyncHelper::idKey(SyncHelper::storedKey($target)));
 
         // 1. removals first
         foreach ($removeIds as $id) {
-            $target = $targets->get($id);
+            $target = $targets->get(SyncHelper::idKey($id));
             if ($target instanceof MDModel) {
                 $target->removeRelationWithSync($methodOnTarget, $this->sourceId, $is_EO_target, $is_EM_target);
             }
@@ -156,7 +159,7 @@ final class SyncTargetJob implements ShouldQueue
         $miniModel = $source->getEmbedModel($modelOnTarget);
 
         foreach ($upsertIds as $id) {
-            $target = $targets->get($id);
+            $target = $targets->get(SyncHelper::idKey($id));
             if ($target instanceof MDModel) {
                 $target->updateRelationWithSync($miniModel, $methodOnTarget, $is_EO_target, $is_EM_target);
             }

@@ -46,7 +46,7 @@ trait MainMongoTrait
      * Target sync recorded by the observer while coalescing, per relation: the union of the destinations to
      * clean and whether a save changed the source.
      *
-     * @var array<string, array{relation: array<string, mixed>, removed: list<string>, changed: bool}>
+     * @var array<string, array{relation: array<string, mixed>, removed: list<int|string>, changed: bool}>
      */
     private array $pendingTargetSync = [];
 
@@ -197,14 +197,14 @@ trait MainMongoTrait
      * Called by the observer instead of dispatching while a coalescing scope is open.
      *
      * @param  array<string, mixed>  $relation
-     * @param  list<string>  $removed
+     * @param  list<int|string>  $removed
      */
     public function recordTargetSync(string $method, array $relation, array $removed, bool $changed): void
     {
         $pending = $this->pendingTargetSync[$method] ?? ['relation' => $relation, 'removed' => [], 'changed' => false];
         $this->pendingTargetSync[$method] = [
             'relation' => $relation,
-            'removed' => array_values(array_unique([...$pending['removed'], ...$removed])),
+            'removed' => SyncHelper::uniqueIds([...$pending['removed'], ...$removed]),
             'changed' => $pending['changed'] || $changed,
         ];
     }
@@ -216,7 +216,7 @@ trait MainMongoTrait
 
         foreach ($pending as $method => $entry) {
             $current = SyncHelper::refIds(Arr::get($this->getAttributes(), $method));
-            $removed = array_values(array_diff($entry['removed'], $current));
+            $removed = SyncHelper::diffIds($entry['removed'], $current);
             if ($removed !== [] || ($entry['changed'] && $current !== [])) {
                 SyncTargetJob::dispatchFor($this, $method, $entry['relation'], $current, $removed);
             }
@@ -427,7 +427,9 @@ trait MainMongoTrait
         /** @var MDModel $modelToBeSync */
         $modelToBeSync = SyncContext::targetModel(static::class, SyncContext::connectionName($this), $modelTarget);
 
-        $found = $modelToBeSync->find($target_id);
+        // the target by its id with its type: find() would cast an integer to the model's key type (a string)
+        // @phpstan-ignore argument.type (laravel-mongodb's whereRaw() accepts a filter array)
+        $found = $modelToBeSync->newQuery()->whereRaw(['_id' => ['$in' => SyncHelper::idVariants($target_id)]])->first();
         if ($found instanceof MDModel) {
             return $found;
         }
