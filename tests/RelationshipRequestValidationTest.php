@@ -189,7 +189,7 @@ test('with missing_relationships keep, a full store without relationship keys st
     $navigation = (new Navigation)->storeWithSync(new Request, navigationFields());
     $subItem = (new SubItem)->storeWithSync(new Request, ['text' => 'x', 'code' => 'c', 'href' => 'h']);
 
-    $raw = fn (string $collection, string $id) => DB::connection('mongodb')->getCollection($collection)->findOne(['_id' => new MongoDB\BSON\ObjectId($id)], ['typeMap' => ['root' => 'array', 'document' => 'array', 'array' => 'array']]);
+    $raw = fn (string $collection, string $id) => DB::connection('mongodb')->getCollection($collection)->findOne(['_id' => new ObjectId($id)], ['typeMap' => ['root' => 'array', 'document' => 'array', 'array' => 'array']]);
     $explicit = (new Navigation)->storeWithSync(new Request, navigationFields() + ['sub_items' => null]);
 
     // the same document as an explicit null
