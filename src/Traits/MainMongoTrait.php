@@ -88,6 +88,7 @@ trait MainMongoTrait
         $this->logSyncDebug('storeWithSync started for model: '.get_class($this));
 
         $this->initDataForSync($request, $additionalData, $options, $target_additional_data);
+        $this->emptyMissingRelationshipsOnStore($request);
         $this->validateRelationshipRequest($request);
         $this->withTargetSyncOption($options, fn () => $this->withCoalescedTargetSync(function () use ($request, $options) {
             $this->storeEditAllItems($request, 'add', $options);
@@ -403,6 +404,23 @@ trait MainMongoTrait
     public function getHasPartialRequest()
     {
         return $this->has_partial_request;
+    }
+
+    /**
+     * A new document has no stored relationship to keep: with `missing_relationships => keep` a full store
+     * stores the relationships it omits empty, as an explicit null does.
+     */
+    private function emptyMissingRelationshipsOnStore(Request $request): void
+    {
+        if ($this->getHasPartialRequest() || ! $this->keepsMissingRelationships()) {
+            return;
+        }
+
+        foreach (array_keys($this->getMongoRelation()) as $method) {
+            if (! $request->has((string) $method)) {
+                $request->merge([(string) $method => null]);
+            }
+        }
     }
 
     /**

@@ -189,8 +189,13 @@ test('with missing_relationships keep, a full store without relationship keys st
     $navigation = (new Navigation)->storeWithSync(new Request, navigationFields());
     $subItem = (new SubItem)->storeWithSync(new Request, ['text' => 'x', 'code' => 'c', 'href' => 'h']);
 
-    expect(Navigation::find($navigation->id)->sub_items)->toHaveCount(0)
-        ->and(SubItem::find($subItem->id)->getAttributes())->toHaveKey('text');
+    $raw = fn (string $collection, string $id) => DB::connection('mongodb')->getCollection($collection)->findOne(['_id' => new MongoDB\BSON\ObjectId($id)], ['typeMap' => ['root' => 'array', 'document' => 'array', 'array' => 'array']]);
+    $explicit = (new Navigation)->storeWithSync(new Request, navigationFields() + ['sub_items' => null]);
+
+    // the same document as an explicit null
+    expect($raw('navigation', $navigation->id))->toHaveKey('sub_items')
+        ->and($raw('navigation', $navigation->id)['sub_items'])->toBe($raw('navigation', $explicit->id)['sub_items'])
+        ->and($raw('sub_items', $subItem->id))->toHaveKey('navigation');
 });
 
 test('with missing_relationships keep, a missing plain field is still reported', function () {
