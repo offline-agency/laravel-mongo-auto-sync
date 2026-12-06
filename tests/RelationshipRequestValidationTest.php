@@ -3,6 +3,8 @@
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
+use MongoDB\BSON\ObjectId;
+use OfflineAgency\MongoAutoSync\Exceptions\InvalidConfigurationException;
 use OfflineAgency\MongoAutoSync\Exceptions\InvalidRequestException;
 use OfflineAgency\MongoAutoSync\Helpers\SyncHelper;
 use Tests\Models\Article;
@@ -159,3 +161,49 @@ test('explicit empty values on update empty the relationship', function (mixed $
 
     expect($updated->navigation?->ref_id)->toBeNull();
 })->with(['null' => [null], 'empty string' => [''], 'JSON empty list' => ['[]']]);
+
+test('with missing_relationships keep, a full update keeps omitted relationships and refreshes their targets', function (bool $background) {
+    config()->set('laravel-mongo-auto-sync.missing_relationships', 'keep');
+    config()->set('laravel-mongo-auto-sync.use_background_sync', $background);
+    $navigation = $this->createNavigation(['text' => 'nav before']);
+    $subItem = $this->createSubItems(['text' => 'item before', 'navigation' => $this->getMiniNavigation($navigation->id)]);
+    $copyBefore = (array) DB::connection('mongodb')->getCollection('navigation')->findOne(['_id' => new ObjectId($navigation->id)], ['typeMap' => ['root' => 'array', 'document' => 'array', 'array' => 'array']])['sub_items'][0];
+
+    $subItem->updateWithSync(new Request, ['text' => 'item after', 'code' => $subItem->code, 'href' => $subItem->href]);
+    Navigation::find($navigation->id)->updateWithSync(new Request, ['text' => 'nav after'] + navigationFields());
+
+    $storedNavigation = Navigation::find($navigation->id);
+    $storedSubItem = SubItem::find($subItem->id);
+    $copyAfter = (array) DB::connection('mongodb')->getCollection('navigation')->findOne(['_id' => new ObjectId($navigation->id)], ['typeMap' => ['root' => 'array', 'document' => 'array', 'array' => 'array']])['sub_items'][0];
+    expect(collect($storedNavigation->sub_items)->pluck('ref_id')->map(fn ($id) => (string) $id)->all())->toBe([(string) $subItem->id])
+        // the copy is kept whole: only the field the sub item changed differs
+        ->and(array_diff_key($copyAfter, ['text' => 1, 'updated_at' => 1, 'created_at' => 1]))->toEqual(array_diff_key($copyBefore, ['text' => 1, 'updated_at' => 1, 'created_at' => 1]))
+        ->and(getTranslatedContent($storedNavigation->sub_items[0]->text))->toBe('item after')
+        ->and(SyncHelper::sameId($storedSubItem->navigation->ref_id, $navigation->id))->toBeTrue()
+        ->and($storedSubItem->navigation->text)->toBe('nav after');
+})->with(['sync path' => false, 'background' => true]);
+
+test('with missing_relationships keep, a full store without relationship keys stores them empty', function () {
+    config()->set('laravel-mongo-auto-sync.missing_relationships', 'keep');
+
+    $navigation = (new Navigation)->storeWithSync(new Request, navigationFields());
+    $subItem = (new SubItem)->storeWithSync(new Request, ['text' => 'x', 'code' => 'c', 'href' => 'h']);
+
+    expect(Navigation::find($navigation->id)->sub_items)->toHaveCount(0)
+        ->and(SubItem::find($subItem->id)->getAttributes())->toHaveKey('text');
+});
+
+test('with missing_relationships keep, a missing plain field is still reported', function () {
+    config()->set('laravel-mongo-auto-sync.missing_relationships', 'keep');
+    $navigation = $this->createNavigation();
+
+    expect(fn () => $navigation->updateWithSync(new Request, ['text' => 'only the text']))
+        ->toThrow(InvalidRequestException::class, "Error - 'code' attribute not found in the request.");
+});
+
+test('an unknown missing_relationships value is a configuration error', function () {
+    config()->set('laravel-mongo-auto-sync.missing_relationships', 'ignore');
+
+    expect(fn () => (new Navigation)->storeWithSync(new Request, navigationFields()))
+        ->toThrow(InvalidConfigurationException::class, "Invalid 'missing_relationships' configuration: expected 'throw' or 'keep', got ignore.");
+});

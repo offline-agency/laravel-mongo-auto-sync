@@ -60,7 +60,8 @@ trait RelationshipMongoTrait
             $is_EO_target = SyncHelper::is_EO($typeOnTarget);
 
             $key = $parent.$method.$counter;
-            $is_skippable = $this->getIsSkippable($request->has($key), $hasTarget);
+            // a missing relationship without target is left as stored; one with target only refreshes its targets
+            $is_skippable = ! $request->has($key) && ! $hasTarget && $this->keepsMissingRelationships();
 
             if ($is_skippable) {
                 continue;

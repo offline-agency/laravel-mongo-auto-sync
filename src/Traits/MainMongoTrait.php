@@ -252,8 +252,8 @@ trait MainMongoTrait
      * a full request must contain every top-level relationship key (an explicit null, "" or "[]" counts
      * as present), and relationship payloads must hold a list of documents that reference documents only
      * by a plain id.
-     * Partial requests leave omitted relationships unchanged. This is not a recursive validation of
-     * nested relationships.
+     * Partial requests leave omitted relationships unchanged, as full requests do with
+     * `missing_relationships => keep`. This is not a recursive validation of nested relationships.
      *
      * @throws InvalidRequestException
      */
@@ -262,7 +262,7 @@ trait MainMongoTrait
         foreach ($this->getMongoRelation() as $method => $relation) {
             $method = (string) $method;
             if (! $request->has($method)) {
-                if (! $this->getHasPartialRequest()) {
+                if (! $this->keepsMissingRelationships()) {
                     throw new InvalidRequestException("Missing relationship '{$method}' in the request.");
                 }
 
@@ -403,6 +403,26 @@ trait MainMongoTrait
     public function getHasPartialRequest()
     {
         return $this->has_partial_request;
+    }
+
+    /**
+     * Whether a relationship missing from the request keeps its stored value (and only refreshes its targets):
+     * always in a partial request, in a full one with the `missing_relationships => keep` config.
+     *
+     * @throws InvalidConfigurationException
+     */
+    public function keepsMissingRelationships(): bool
+    {
+        if ($this->getHasPartialRequest()) {
+            return true;
+        }
+
+        $mode = config('laravel-mongo-auto-sync.missing_relationships', 'throw');
+        if (! in_array($mode, ['throw', 'keep'], true)) {
+            throw new InvalidConfigurationException("Invalid 'missing_relationships' configuration: expected 'throw' or 'keep', got ".SyncHelper::toString($mode).'.');
+        }
+
+        return $mode === 'keep';
     }
 
     public function setHasPartialRequest(): void

@@ -16,6 +16,9 @@ return [
     // true = target collections are synced by a queued job (eventual consistency, a worker is required)
     'use_background_sync' => (bool) env('MONGO_AUTO_SYNC_BACKGROUND_SYNC', false),
     'logging' => (bool) env('MONGO_AUTO_SYNC_LOGGING', false),
+    // a full request without a relationship key: 'throw' (InvalidRequestException, #55) or 'keep' (the stored
+    // relationship is kept and its targets receive the updated source, as in a partial request)
+    'missing_relationships' => env('MONGO_AUTO_SYNC_MISSING_RELATIONSHIPS', 'throw'),
     // null, or a class implementing OfflineAgency\MongoAutoSync\Context\SyncContextResolver for tenant databases
     'context_resolver' => null,
 ];

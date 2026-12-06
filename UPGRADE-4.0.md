@@ -62,6 +62,7 @@ Generic `Exception`s are replaced by classes extending `OfflineAgency\MongoAutoS
 - Send an explicit empty value (`null`, `""` or `"[]"`) to store an empty relationship.
 - Use `['request_type' => 'partial']` to update only some fields: omitted relationships stay unchanged and their targets receive the updated fields of the source.
 - In 3.x a full request without a relationship that has a target was silently filled from the stored document (and an `EmbedsMany` one was emptied). Code that relied on that must send the key or use a partial request.
+- Or set `missing_relationships` to `keep` in `config/laravel-mongo-auto-sync.php`: every full request then keeps the relationships it omits (the stored copies stay whole) and refreshes their targets, as a partial request does.
 - The check covers the top-level keys only; it is not a transaction nor a recursive validation of nested relationships.
 
 ## 4b. Stricter types
