@@ -60,8 +60,11 @@ trait RelationshipMongoTrait
             $is_EO_target = SyncHelper::is_EO($typeOnTarget);
 
             $key = $parent.$method.$counter;
-            // a missing relationship without target is left as stored; one with target only refreshes its targets
-            $is_skippable = ! $request->has($key) && ! $hasTarget && $this->keepsMissingRelationships();
+            // a missing relationship without target is left as stored; one with target only refreshes its targets.
+            // An embedded document is rebuilt from the request: an omitted relationship of it is still rejected.
+            $is_skippable = ! $request->has($key) && ($parent === ''
+                ? $this->keepsMissingRelationship($hasTarget)
+                : $this->getIsSkippable(false, $hasTarget));
 
             if ($is_skippable) {
                 continue;
@@ -69,7 +72,10 @@ trait RelationshipMongoTrait
             $partialRequest = $this->getPartialGeneratedRequest();
             $current_request = $request->has($key) ? $request : ($partialRequest ?? $request);
 
-            $value = $this->getRelationshipRequest($key, $current_request);
+            // a new document stores an omitted relationship empty, as an explicit null
+            $value = ! $current_request->has($key) && $parent === '' && $this->keepsMissingRelationships()
+                ? null
+                : $this->getRelationshipRequest($key, $current_request);
 
             $is_embeds_has_to_be_updated = $request->has($key);
 

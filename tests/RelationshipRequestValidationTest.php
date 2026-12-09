@@ -9,13 +9,14 @@ use OfflineAgency\MongoAutoSync\Exceptions\InvalidRequestException;
 use OfflineAgency\MongoAutoSync\Helpers\SyncHelper;
 use Tests\Models\Article;
 use Tests\Models\Navigation;
+use Tests\Models\NstShelf;
 use Tests\Models\SubItem;
 use Tests\Models\VldPlain;
 
 const VALIDATION_SECRET = 'sentinel-55-secret';
 
 beforeEach(function () {
-    foreach (['navigation', 'sub_items', 'articles', 'categories', 'vld_plains'] as $collection) {
+    foreach (['navigation', 'sub_items', 'articles', 'categories', 'vld_plains', 'nst_shelves'] as $collection) {
         DB::table($collection)->truncate();
     }
 });
@@ -196,6 +197,40 @@ test('with missing_relationships keep, a full store without relationship keys st
     expect($raw('navigation', $navigation->id))->toHaveKey('sub_items')
         ->and($raw('navigation', $navigation->id)['sub_items'])->toBe($raw('navigation', $explicit->id)['sub_items'])
         ->and($raw('sub_items', $subItem->id))->toHaveKey('navigation');
+});
+
+test('with missing_relationships keep, a store leaves the request of the caller as it was', function () {
+    config()->set('laravel-mongo-auto-sync.missing_relationships', 'keep');
+    $request = new Request(navigationFields());
+
+    (new Navigation)->storeWithSync($request);
+
+    expect($request->has('sub_items'))->toBeFalse()
+        ->and($request->all())->toBe(navigationFields());
+});
+
+test('with missing_relationships keep, a store on a stored document keeps its omitted relationships', function () {
+    config()->set('laravel-mongo-auto-sync.missing_relationships', 'keep');
+    $navigation = $this->createNavigation();
+    $subItem = $this->createSubItems(['navigation' => $this->getMiniNavigation($navigation->id)]);
+
+    Navigation::find($navigation->id)->storeWithSync(new Request, ['text' => 'stored again'] + navigationFields());
+
+    $stored = Navigation::find($navigation->id);
+    expect(collect($stored->sub_items)->pluck('ref_id')->map(fn ($id) => (string) $id)->all())->toBe([(string) $subItem->id])
+        ->and($stored->text)->toBe('stored again');
+});
+
+test('with missing_relationships keep, an embedded document still needs its own relationships', function () {
+    config()->set('laravel-mongo-auto-sync.missing_relationships', 'keep');
+    $box = json_encode([['ref_id' => 'box-1', 'label' => 'Box']]);
+    $shelf = (new NstShelf)->storeWithSync(new Request(['name' => 'Shelf', 'boxes' => $box, 'boxes-tags0' => json_encode([['ref_id' => 'tag-1', 'text' => 'Red']])]));
+    expect($shelf->boxes[0]->tags[0]->text)->toBe('Red');
+
+    // the embedded box is rebuilt from the request: omitting its tags would drop them, it is refused as before
+    expect(fn () => NstShelf::find($shelf->id)->updateWithSync(new Request(['name' => 'Shelf', 'boxes' => $box])))
+        ->toThrow(InvalidRequestException::class, "Error - 'boxes-tags0' attribute not found in the request.");
+    expect(NstShelf::find($shelf->id)->boxes[0]->tags[0]->text)->toBe('Red');
 });
 
 test('with missing_relationships keep, a missing plain field is still reported', function () {

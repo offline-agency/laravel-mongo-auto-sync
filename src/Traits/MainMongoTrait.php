@@ -33,6 +33,11 @@ trait MainMongoTrait
     protected $has_partial_request;
 
     /**
+     * Whether the running storeWithSync() creates the document: it has no stored relationship to keep.
+     */
+    private bool $storesNewDocument = false;
+
+    /**
      * Number of withoutTargetSync() scopes open on this instance.
      */
     private int $targetSyncDisabledDepth = 0;
@@ -88,12 +93,16 @@ trait MainMongoTrait
         $this->logSyncDebug('storeWithSync started for model: '.get_class($this));
 
         $this->initDataForSync($request, $additionalData, $options, $target_additional_data);
-        $this->emptyMissingRelationshipsOnStore($request);
         $this->validateRelationshipRequest($request);
-        $this->withTargetSyncOption($options, fn () => $this->withCoalescedTargetSync(function () use ($request, $options) {
-            $this->storeEditAllItems($request, 'add', $options);
-            $this->processAllRelationships($request, 'add', '', '', $options);
-        }));
+        $this->storesNewDocument = ! $this->exists;
+        try {
+            $this->withTargetSyncOption($options, fn () => $this->withCoalescedTargetSync(function () use ($request, $options) {
+                $this->storeEditAllItems($request, 'add', $options);
+                $this->processAllRelationships($request, 'add', '', '', $options);
+            }));
+        } finally {
+            $this->storesNewDocument = false;
+        }
 
         // Dispatch the creation event
         $this->fireModelEvent('storeWithSync');
@@ -407,23 +416,6 @@ trait MainMongoTrait
     }
 
     /**
-     * A new document has no stored relationship to keep: with `missing_relationships => keep` a full store
-     * stores the relationships it omits empty, as an explicit null does.
-     */
-    private function emptyMissingRelationshipsOnStore(Request $request): void
-    {
-        if ($this->getHasPartialRequest() || ! $this->keepsMissingRelationships()) {
-            return;
-        }
-
-        foreach (array_keys($this->getMongoRelation()) as $method) {
-            if (! $request->has((string) $method)) {
-                $request->merge([(string) $method => null]);
-            }
-        }
-    }
-
-    /**
      * Whether a relationship missing from the request keeps its stored value (and only refreshes its targets):
      * always in a partial request, in a full one with the `missing_relationships => keep` config.
      *
@@ -441,6 +433,19 @@ trait MainMongoTrait
         }
 
         return $mode === 'keep';
+    }
+
+    /**
+     * Whether a relationship the request omits is left as stored. A full store of a new document has
+     * nothing to keep: the relationship is stored empty, as an explicit null does.
+     */
+    public function keepsMissingRelationship(bool $hasTarget): bool
+    {
+        if ($this->getHasPartialRequest()) {
+            return ! $hasTarget;
+        }
+
+        return ! $hasTarget && ! $this->storesNewDocument && $this->keepsMissingRelationships();
     }
 
     public function setHasPartialRequest(): void
