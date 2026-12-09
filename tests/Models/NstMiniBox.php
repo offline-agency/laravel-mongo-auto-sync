@@ -14,6 +14,7 @@ class NstMiniBox extends DefaultMini
     protected $mongoRelation = [
         'tags' => [
             'type' => 'EmbedsMany',
+            'mode' => 'classic',
             'model' => NstMiniTag::class,
             'has-target' => false,
         ],

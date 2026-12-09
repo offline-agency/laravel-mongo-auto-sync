@@ -35,7 +35,7 @@ trait MainMongoTrait
     /**
      * Whether the running storeWithSync() creates the document: it has no stored relationship to keep.
      */
-    private bool $storesNewDocument = false;
+    protected bool $storesNewDocument = false;
 
     /**
      * Number of withoutTargetSync() scopes open on this instance.
@@ -282,6 +282,7 @@ trait MainMongoTrait
             SyncHelper::assertSafeRefIds($method, $value, SyncHelper::idKeysFor($relation['type'] ?? null));
             $documents = $value === null ? [] : SyncHelper::payloadDocuments($method, $value);
             $type = SyncHelper::toString($relation['type'] ?? null);
+            $this->validateEmbeddedRelationshipKeys($request, $method, $relation, $documents);
             if (SyncHelper::is_HM($type) || SyncHelper::is_HO($type)) {
                 // reads only: ownership, writable fields, ids and cardinality are checked before anything is written
                 ReferencedWritePlanner::plan($this, $method, $relation, $documents);
@@ -436,8 +437,43 @@ trait MainMongoTrait
     }
 
     /**
-     * Whether a relationship the request omits is left as stored. A full store of a new document has
-     * nothing to keep: the relationship is stored empty, as an explicit null does.
+     * The relationships of the embedded documents a request sends are read from their own keys
+     * (`<method>-<nested method>[-<index>]`): a missing one is reported before anything is written, as the
+     * embedded list is emptied before its documents are rebuilt.
+     *
+     * @param  array<string, mixed>  $relation
+     * @param  array<int|string, mixed>  $documents
+     *
+     * @throws InvalidRequestException
+     */
+    private function validateEmbeddedRelationshipKeys(Request $request, string $method, array $relation, array $documents): void
+    {
+        $type = SyncHelper::toString($relation['type'] ?? null);
+        $model = $relation['model'] ?? null;
+        $isEO = SyncHelper::is_EO($type);
+        if ((! $isEO && ! SyncHelper::is_EM($type)) || ! is_string($model) || ! class_exists($model)) {
+            return;
+        }
+        $embedded = new $model;
+        $nestedRelations = method_exists($embedded, 'getMongoRelation') ? $embedded->getMongoRelation() : [];
+        if (! is_array($nestedRelations) || $nestedRelations === []) {
+            return;
+        }
+
+        foreach (array_keys(array_values($documents)) as $i) {
+            $counter = SyncHelper::getCounterForRelationships($method, $isEO, ! $isEO, $i);
+            foreach ($nestedRelations as $nested => $nestedRelation) {
+                $key = $method.'-'.SyncHelper::toString($nested).$counter;
+                $skippable = $this->getHasPartialRequest() && ! SyncHelper::hasTarget($nestedRelation);
+                if (! $request->has($key) && ! $skippable) {
+                    throw new InvalidRequestException("Error - '{$key}' attribute not found in the request.");
+                }
+            }
+        }
+    }
+
+    /**
+     * Whether a relationship the request omits, and that has no target, is left as stored.
      */
     public function keepsMissingRelationship(bool $hasTarget): bool
     {
@@ -445,7 +481,7 @@ trait MainMongoTrait
             return ! $hasTarget;
         }
 
-        return ! $hasTarget && ! $this->storesNewDocument && $this->keepsMissingRelationships();
+        return ! $hasTarget && $this->keepsMissingRelationships();
     }
 
     public function setHasPartialRequest(): void

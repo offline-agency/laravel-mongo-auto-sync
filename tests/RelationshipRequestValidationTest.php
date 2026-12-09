@@ -224,13 +224,15 @@ test('with missing_relationships keep, a store on a stored document keeps its om
 test('with missing_relationships keep, an embedded document still needs its own relationships', function () {
     config()->set('laravel-mongo-auto-sync.missing_relationships', 'keep');
     $box = json_encode([['ref_id' => 'box-1', 'label' => 'Box']]);
-    $shelf = (new NstShelf)->storeWithSync(new Request(['name' => 'Shelf', 'boxes' => $box, 'boxes-tags0' => json_encode([['ref_id' => 'tag-1', 'text' => 'Red']])]));
-    expect($shelf->boxes[0]->tags[0]->text)->toBe('Red');
+    $shelf = (new NstShelf)->storeWithSync(new Request(['name' => 'Shelf', 'boxes' => $box, 'boxes-tags-0' => json_encode([['ref_id' => 'tag-1', 'text' => 'Red']])]));
+    $tags = fn (): array => DB::connection('mongodb')->getCollection('nst_shelves')
+        ->findOne(['_id' => new ObjectId($shelf->id)], ['typeMap' => ['root' => 'array', 'document' => 'array', 'array' => 'array']])['boxes'][0]['tags'];
+    expect($tags())->toBe([['ref_id' => 'tag-1', 'text' => 'Red']]);
 
     // the embedded box is rebuilt from the request: omitting its tags would drop them, it is refused as before
     expect(fn () => NstShelf::find($shelf->id)->updateWithSync(new Request(['name' => 'Shelf', 'boxes' => $box])))
-        ->toThrow(InvalidRequestException::class, "Error - 'boxes-tags0' attribute not found in the request.");
-    expect(NstShelf::find($shelf->id)->boxes[0]->tags[0]->text)->toBe('Red');
+        ->toThrow(InvalidRequestException::class, "Error - 'boxes-tags-0' attribute not found in the request.");
+    expect($tags())->toBe([['ref_id' => 'tag-1', 'text' => 'Red']]);
 });
 
 test('with missing_relationships keep, a missing plain field is still reported', function () {

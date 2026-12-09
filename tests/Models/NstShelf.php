@@ -18,6 +18,7 @@ class NstShelf extends MDModel
     protected $mongoRelation = [
         'boxes' => [
             'type' => 'EmbedsMany',
+            'mode' => 'classic',
             'model' => NstMiniBox::class,
             'has-target' => false,
         ],

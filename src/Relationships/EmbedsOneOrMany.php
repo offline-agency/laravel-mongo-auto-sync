@@ -70,7 +70,6 @@ abstract class EmbedsOneOrMany extends Relation
     {
         // MongoDB\Laravel\Eloquent\Builder extends Illuminate\Database\Eloquent\Builder
         // so this assignment is valid at runtime
-        /** @phpstan-ignore-next-line */
         $this->query = $query;
         $this->parent = $parent;
         $this->related = $related;
@@ -84,7 +83,6 @@ abstract class EmbedsOneOrMany extends Relation
             // MongoDB\Laravel\Eloquent\Builder extends Illuminate\Database\Eloquent\Builder
             // so this assignment is valid at runtime
             /** @var Builder<TRelatedModel> $parentQuery */
-            /** @phpstan-ignore-next-line */
             $this->query = $parentQuery;
         }
 
