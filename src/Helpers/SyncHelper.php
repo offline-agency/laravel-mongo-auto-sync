@@ -5,6 +5,7 @@ namespace OfflineAgency\MongoAutoSync\Helpers;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Config;
+use JsonException;
 use MongoDB\BSON\ObjectId;
 use OfflineAgency\MongoAutoSync\Exceptions\InvalidConfigurationException;
 use OfflineAgency\MongoAutoSync\Exceptions\InvalidRequestException;
@@ -312,7 +313,8 @@ class SyncHelper
      * A relationship payload must be a JSON string; the documents it references may only be identified by a
      * plain id: a string or null, and for ref_id also an integer (an integer _id of the target). Operators,
      * composite keys, lists and other numbers are rejected before they reach a query or the database. The documents of a JSON list or object (both are iterated by the parser) are
-     * checked; other strings (empty, "null", not JSON) are left to the parser.
+     * checked; an empty string and "null" hold no document, and a string that is not JSON is rejected (see
+     * decodePayload()).
      *
      * @param  list<string>  $idKeys  ref_id for embedded relationships, id and _id for referenced ones
      *
@@ -333,7 +335,7 @@ class SyncHelper
             ));
         }
 
-        $objs = json_decode($value);
+        $objs = self::decodePayload($key, $value);
         if ($objs instanceof stdClass) {
             $objs = get_object_vars($objs);
         }
@@ -361,9 +363,9 @@ class SyncHelper
 
     /**
      * The documents of a relationship payload, iterated as the parser always did: the items of a JSON list or
-     * the property values of a JSON object. "null" and strings that are not JSON hold no document; any other
-     * JSON value, or an item that is neither a JSON object nor null (an empty EmbedsOne), is rejected instead
-     * of being skipped.
+     * the property values of a JSON object. An empty string and "null" hold no document; a string that is not
+     * JSON, any other JSON value, or an item that is neither a JSON object nor null (an empty EmbedsOne), is
+     * rejected instead of being read as an empty relationship.
      *
      * @return list<object|null>
      *
@@ -371,7 +373,7 @@ class SyncHelper
      */
     public static function payloadDocuments(string $key, string $value): array
     {
-        $decoded = json_decode($value);
+        $decoded = self::decodePayload($key, $value);
         $items = $decoded instanceof stdClass ? get_object_vars($decoded) : ($decoded ?? []);
         if (! is_array($items)) {
             throw new InvalidRequestException(sprintf("Invalid payload for relationship '%s': expected a JSON list or object, got %s.", $key, get_debug_type($decoded)));
@@ -386,6 +388,26 @@ class SyncHelper
         }
 
         return $documents;
+    }
+
+    /**
+     * Decode a relationship payload. An empty (or blank) string holds no document, like "null" and "[]"; any
+     * other string must be valid JSON: a malformed payload used to decode to null and was read as an empty
+     * relationship, which deleted every referenced child and cleared embedded lists.
+     *
+     * @throws InvalidRequestException
+     */
+    public static function decodePayload(string $key, string $value): mixed
+    {
+        if (trim($value) === '') {
+            return null;
+        }
+
+        try {
+            return json_decode($value, false, 512, JSON_THROW_ON_ERROR);
+        } catch (JsonException $e) {
+            throw new InvalidRequestException(sprintf("Invalid JSON in relationship '%s': %s.", $key, $e->getMessage()), 0, $e);
+        }
     }
 
     /**
