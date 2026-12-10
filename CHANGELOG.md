@@ -20,7 +20,7 @@ See [UPGRADE-4.0.md](UPGRADE-4.0.md) for the migration guide.
 - Dedicated exceptions extending `MongoAutoSyncException`: `InvalidConfigurationException`, `InvalidRelationshipException`, `InvalidRequestException`, `ModelNotFoundException`.
 - Sync of `HasOne` / `HasMany` referenced relationships through `storeWithSync()` / `updateWithSync()`, with ownership-scoped child lookups, writable-field and id validation before anything is written, and an `onParentDelete` lifecycle option (`delete` / `retain`) for `destroyWithSync()` ([#46](https://github.com/offline-agency/laravel-mongo-auto-sync/issues/46), [docs/referenced-relationships.md](docs/referenced-relationships.md)).
 - The configuration can be published with `vendor:publish --tag=config`.
-- GitHub Actions matrix (PHP 8.4/8.5/8.6 x Laravel 12/13 x MongoDB 7.0/8.0), Pint, PHPStan at the maximum level (no baseline), Codecov, and an automatic release workflow based on conventional commits.
+- GitHub Actions matrix (PHP 8.4/8.5 x Laravel 12/13, PHP 8.6 x Laravel 12, x MongoDB 7.0/8.0), Pint, PHPStan at the maximum level (no baseline), Codecov, and an automatic release workflow based on conventional commits.
 
 ### Changed
 - `storeWithSync()` / `updateWithSync()` with a full request require every top-level relationship key (after merging `additionalData`): a missing key throws `InvalidRequestException` before the top-level model, its targets or any job are written or dispatched (referenced children are still validated when they are saved), with or without target ([#55](https://github.com/offline-agency/laravel-mongo-auto-sync/issues/55)). An explicit `null`, `""` or `"[]"` counts as present (empty relationship). Partial requests (`request_type => partial`) are unchanged.
