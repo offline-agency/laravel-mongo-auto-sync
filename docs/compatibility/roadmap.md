@@ -74,7 +74,7 @@ Evidence: **REPRODUCED** (observed with a test or probe; probes kept outside the
 
 ## H. Benchmark (#44, P3)
 
-- STATIC: `mongo-sync:benchmark` touches and deletes the first N documents of the collection, which may be existing data. Proposal: run only on a dedicated database/collection, measure write response time and time to consistency separately (background sync), compare with MySQL on the same hardware, publish the reproducible script and raw results.
+- Fixed (`fix/benchmark-command-data-loss`): `mongo-sync:benchmark` touched and deleted the first N documents of the collection, which could be existing data; it now works only on the documents it inserts, cleans up in `finally` and runs only in `local`/`testing` unless `--force`. Still open: run only on a dedicated database/collection, measure write response time and time to consistency separately (background sync), compare with MySQL on the same hardware, publish the reproducible script and raw results.
 
 ## I. PHP 8.3 (#82, P3)
 

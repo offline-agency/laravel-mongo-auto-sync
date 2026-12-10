@@ -2,6 +2,7 @@
 
 namespace OfflineAgency\MongoAutoSync\Traits;
 
+use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Log;
@@ -33,6 +34,14 @@ trait MainMongoTrait
     protected $has_partial_request;
 
     /**
+     * Ownership conditions added to the filter of this instance's update and delete queries (referenced children
+     * written on behalf of a parent, see withWriteConstraint()).
+     *
+     * @var list<EloquentBuilder<MDModel>>
+     */
+    private array $writeConstraints = [];
+
+    /**
      * Whether the running storeWithSync() creates the document: it has no stored relationship to keep.
      */
     protected bool $storesNewDocument = false;
@@ -51,7 +60,7 @@ trait MainMongoTrait
      * Target sync recorded by the observer while coalescing, per relation: the union of the destinations to
      * clean and whether a save changed the source.
      *
-     * @var array<string, array{relation: array<string, mixed>, removed: list<string>, changed: bool}>
+     * @var array<string, array{relation: array<string, mixed>, removed: list<int|string>, changed: bool}>
      */
     private array $pendingTargetSync = [];
 
@@ -93,7 +102,7 @@ trait MainMongoTrait
         $this->logSyncDebug('storeWithSync started for model: '.get_class($this));
 
         $this->initDataForSync($request, $additionalData, $options, $target_additional_data);
-        $this->validateRelationshipRequest($request);
+        $this->validateRelationshipRequest($request, $this->getHasPartialRequest());
         $this->storesNewDocument = ! $this->exists;
         try {
             $this->withTargetSyncOption($options, fn () => $this->withCoalescedTargetSync(function () use ($request, $options) {
@@ -128,7 +137,7 @@ trait MainMongoTrait
         $this->logSyncDebug('updateWithSync started for model: '.get_class($this).' with ID: '.SyncHelper::toString($this->getKey()));
 
         $this->initDataForSync($request, $additionalData, $options, $target_additional_data);
-        $this->validateRelationshipRequest($request);
+        $this->validateRelationshipRequest($request, $this->getHasPartialRequest());
         $this->withTargetSyncOption($options, fn () => $this->withCoalescedTargetSync(function () use ($request, $options) {
             $this->storeEditAllItems($request, 'update', $options);
             $this->processAllRelationships($request, 'update', '', '', $options);
@@ -166,6 +175,42 @@ trait MainMongoTrait
         } finally {
             $this->targetSyncDisabledDepth--;
         }
+    }
+
+    /**
+     * Run $operation adding the conditions of $owner (a query of the relation that owns this model) to the filter
+     * of every update and delete of this instance: when the model no longer satisfies them, the write matches no
+     * document instead of overwriting or deleting it.
+     *
+     * @template TReturn
+     *
+     * @param  EloquentBuilder<MDModel>  $owner
+     * @param  callable(static): TReturn  $operation
+     * @return TReturn
+     */
+    public function withWriteConstraint(EloquentBuilder $owner, callable $operation): mixed
+    {
+        $this->writeConstraints[] = $owner;
+
+        try {
+            return $operation($this);
+        } finally {
+            array_pop($this->writeConstraints);
+        }
+    }
+
+    /**
+     * @param  EloquentBuilder<static>  $query
+     * @return EloquentBuilder<static>
+     */
+    protected function setKeysForSaveQuery($query)
+    {
+        parent::setKeysForSaveQuery($query);
+        foreach ($this->writeConstraints as $owner) {
+            $query->mergeConstraintsFrom($owner);
+        }
+
+        return $query;
     }
 
     public function targetSyncEnabled(): bool
@@ -207,14 +252,14 @@ trait MainMongoTrait
      * Called by the observer instead of dispatching while a coalescing scope is open.
      *
      * @param  array<string, mixed>  $relation
-     * @param  list<string>  $removed
+     * @param  list<int|string>  $removed
      */
     public function recordTargetSync(string $method, array $relation, array $removed, bool $changed): void
     {
         $pending = $this->pendingTargetSync[$method] ?? ['relation' => $relation, 'removed' => [], 'changed' => false];
         $this->pendingTargetSync[$method] = [
             'relation' => $relation,
-            'removed' => array_values(array_unique([...$pending['removed'], ...$removed])),
+            'removed' => SyncHelper::uniqueIds([...$pending['removed'], ...$removed]),
             'changed' => $pending['changed'] || $changed,
         ];
     }
@@ -226,7 +271,7 @@ trait MainMongoTrait
 
         foreach ($pending as $method => $entry) {
             $current = SyncHelper::refIds(Arr::get($this->getAttributes(), $method));
-            $removed = array_values(array_diff($entry['removed'], $current));
+            $removed = SyncHelper::diffIds($entry['removed'], $current);
             if ($removed !== [] || ($entry['changed'] && $current !== [])) {
                 SyncTargetJob::dispatchFor($this, $method, $entry['relation'], $current, $removed);
             }
@@ -267,12 +312,12 @@ trait MainMongoTrait
      *
      * @throws InvalidRequestException
      */
-    private function validateRelationshipRequest(Request $request): void
+    private function validateRelationshipRequest(Request $request, bool $partial): void
     {
         foreach ($this->getMongoRelation() as $method => $relation) {
             $method = (string) $method;
             if (! $request->has($method)) {
-                if (! $this->keepsMissingRelationships()) {
+                if (! $partial && ! $this->keepsMissingRelationshipsByConfig()) {
                     throw new InvalidRequestException("Missing relationship '{$method}' in the request.");
                 }
 
@@ -288,6 +333,23 @@ trait MainMongoTrait
                 ReferencedWritePlanner::plan($this, $method, $relation, $documents);
             }
         }
+    }
+
+    /**
+     * Check, without writing, the full storeWithSync() / updateWithSync() request a parent sends to this model
+     * as a referenced child: every item and every top-level relationship key present (an omitted relationship is
+     * accepted only with `missing_relationships => keep`, as the child's own write does), and every relationship
+     * payload valid (nested referenced relationships included).
+     *
+     * @throws InvalidRequestException
+     * @throws InvalidConfigurationException
+     */
+    public function assertFullRequestIsValid(Request $request): void
+    {
+        foreach (array_keys($this->getItems()) as $key) {
+            $this->checkRequestExistence($request, $key);
+        }
+        $this->validateRelationshipRequest($request, false);
     }
 
     /**
@@ -309,7 +371,7 @@ trait MainMongoTrait
             if (SyncHelper::is_HM($type) || SyncHelper::is_HO($type)) {
                 // referenced children follow their onParentDelete policy; destroyWithSync(false) never deletes them
                 if ($syncTargets && $deletesChildren[$method]) {
-                    $this->deleteReferencedObj($method, SyncHelper::is_HO($type));
+                    $this->deleteReferencedObj($method, $relation);
                 }
 
                 continue;
@@ -424,10 +486,16 @@ trait MainMongoTrait
      */
     public function keepsMissingRelationships(): bool
     {
-        if ($this->getHasPartialRequest()) {
-            return true;
-        }
+        return $this->getHasPartialRequest() || $this->keepsMissingRelationshipsByConfig();
+    }
 
+    /**
+     * Whether the `missing_relationships` configuration keeps the relationships a full request omits.
+     *
+     * @throws InvalidConfigurationException
+     */
+    private function keepsMissingRelationshipsByConfig(): bool
+    {
         $mode = config('laravel-mongo-auto-sync.missing_relationships', 'throw');
         if (! in_array($mode, ['throw', 'keep'], true)) {
             throw new InvalidConfigurationException("Invalid 'missing_relationships' configuration: expected 'throw' or 'keep', got ".SyncHelper::toString($mode).'.');
@@ -506,7 +574,9 @@ trait MainMongoTrait
         /** @var MDModel $modelToBeSync */
         $modelToBeSync = SyncContext::targetModel(static::class, SyncContext::connectionName($this), $modelTarget);
 
-        $found = $modelToBeSync->find($target_id);
+        // the target by its id with its type: find() would cast an integer to the model's key type (a string)
+        // @phpstan-ignore argument.type (laravel-mongodb's whereRaw() accepts a filter array)
+        $found = $modelToBeSync->newQuery()->whereRaw(['_id' => ['$in' => SyncHelper::idVariants($target_id)]])->first();
         if ($found instanceof MDModel) {
             return $found;
         }
