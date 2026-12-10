@@ -13,6 +13,12 @@ class MDModel extends Eloquent
 {
     use Helper, MainMongoTrait, ModelAdditionalMethod, PlainMongoTrait, RelationshipMongoTrait;
 
+    /**
+     * Revision of a document written through a constrained write (a referenced child written by its parent):
+     * incremented atomically by every such write, so a write that matches the document always modifies it.
+     */
+    public const SYNC_REVISION = '_sync_revision';
+
     protected $connection = 'mongodb';
 
     /**

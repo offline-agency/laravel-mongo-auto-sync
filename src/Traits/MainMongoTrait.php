@@ -7,6 +7,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Log;
 use OfflineAgency\MongoAutoSync\Context\SyncContext;
+use OfflineAgency\MongoAutoSync\Eloquent\Builder;
 use OfflineAgency\MongoAutoSync\Exceptions\InvalidConfigurationException;
 use OfflineAgency\MongoAutoSync\Exceptions\InvalidRequestException;
 use OfflineAgency\MongoAutoSync\Exceptions\MongoAutoSyncException;
@@ -208,6 +209,10 @@ trait MainMongoTrait
         parent::setKeysForSaveQuery($query);
         foreach ($this->writeConstraints as $owner) {
             $query->mergeConstraintsFrom($owner);
+        }
+        if ($this->writeConstraints !== [] && $query instanceof Builder) {
+            // the write itself is the check: matching no document throws before the "after" events fire
+            $query->requireMatch();
         }
 
         return $query;

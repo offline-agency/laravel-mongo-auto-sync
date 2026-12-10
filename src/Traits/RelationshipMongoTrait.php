@@ -12,6 +12,7 @@ use MongoDB\BSON\UTCDateTime;
 use MongoDB\Laravel\Connection as MongoConnection;
 use MongoDB\Laravel\Query\Builder as MongoQueryBuilder;
 use OfflineAgency\MongoAutoSync\Context\SyncContext;
+use OfflineAgency\MongoAutoSync\Exceptions\ConstrainedWriteMissedException;
 use OfflineAgency\MongoAutoSync\Exceptions\MongoAutoSyncException;
 use OfflineAgency\MongoAutoSync\Exceptions\ReferencedConflictException;
 use OfflineAgency\MongoAutoSync\Helpers\SyncHelper;
@@ -393,9 +394,11 @@ trait RelationshipMongoTrait
     }
 
     /**
-     * Run $write on a referenced child only while it still belongs to the relation $owner: checked atomically right
-     * before the write (a child that changed owner is skipped or reported), and enforced again in the filter of the
-     * write itself (withWriteConstraint()), so a change of owner in between makes the write match nothing.
+     * Run $write on a referenced child only while it still belongs to the relation $owner. The relation's conditions
+     * are part of the filter of the write itself (withWriteConstraint()): a child that changed owner makes the write
+     * match nothing, which aborts it before Eloquent's "after" events (updated, deleted) fire. The child is then
+     * skipped ($skipWhenGone, deletes) or reported. The check before the write only fails fast, and covers a child
+     * whose write would change nothing (and so would not run).
      *
      * @param  EloquentBuilder<MDModel>  $owner
      * @param  callable(MDModel): mixed  $write
@@ -404,14 +407,17 @@ trait RelationshipMongoTrait
      */
     private static function writeOwnedChild(string $method, EloquentBuilder $owner, MDModel $child, callable $write, bool $skipWhenGone): void
     {
-        if (! (clone $owner)->whereKey($child->getKey())->exists()) {
+        try {
+            if (! (clone $owner)->whereKey($child->getKey())->exists()) {
+                throw new ConstrainedWriteMissedException('The child no longer belongs to the relation.');
+            }
+            $child->withWriteConstraint($owner, $write);
+        } catch (ConstrainedWriteMissedException) {
             if ($skipWhenGone) {
                 return;
             }
             throw new ReferencedConflictException("A referenced document of relationship '{$method}' changed owner while it was being written.");
         }
-
-        $child->withWriteConstraint($owner, $write);
     }
 
     /**
