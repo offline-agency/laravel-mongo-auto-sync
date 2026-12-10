@@ -195,6 +195,7 @@ Measure insert, read, update and delete times for a model:
 ```bash
 php artisan mongo-sync:benchmark "App\Models\Article" 100
 ```
+It creates `count` documents with `save()`, reads, touches and deletes only those, and removes them at the end (also when an operation fails); existing documents are never read or changed. It runs only in the `local` and `testing` environments unless `--force` is passed.
 
 ### Generate Model Documentation
 Generate PHPDoc for your models:

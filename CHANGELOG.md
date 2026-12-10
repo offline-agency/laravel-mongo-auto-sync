@@ -16,7 +16,7 @@ See [UPGRADE-4.0.md](UPGRADE-4.0.md) for the migration guide.
 - `SyncTargetJob::dispatchFor()`, `SyncHelper::refIds()`, `SyncHelper::sameId()` and `SyncHelper::idVariants()`.
 - `removeRelationWithSync()` on synced models (target-side removal of a mini model).
 - Per-operation target-sync opt-out: the `sync_targets` option of `storeWithSync()` / `updateWithSync()` and `withoutTargetSync()` for plain saves, scoped to the model instance ([#45](https://github.com/offline-agency/laravel-mongo-auto-sync/issues/45)); `destroyWithSync(false)` uses the same scope ([#47](https://github.com/offline-agency/laravel-mongo-auto-sync/issues/47)).
-- Console commands `mongo-sync:check-config`, `mongo-sync:analyse [--fix]`, `mongo-sync:sync-collection {model}` and `mongo-sync:benchmark {model} {count=100}`.
+- Console commands `mongo-sync:check-config`, `mongo-sync:analyse [--fix]`, `mongo-sync:sync-collection {model}` and `mongo-sync:benchmark {model} {count=100} [--force]`.
 - Dedicated exceptions extending `MongoAutoSyncException`: `InvalidConfigurationException`, `InvalidRelationshipException`, `InvalidRequestException`, `ModelNotFoundException`.
 - Sync of `HasOne` / `HasMany` referenced relationships through `storeWithSync()` / `updateWithSync()`, with ownership-scoped child lookups, writable-field and id validation before anything is written, an `onParentDelete` lifecycle option (`delete` / `retain`) for `destroyWithSync()`, the declared relation's conditions and local key honoured, each child's own full request checked in the preflight, and ownership enforced in the filter of every child update/delete (`ReferencedConflictException` when a child changed owner meanwhile) ([#46](https://github.com/offline-agency/laravel-mongo-auto-sync/issues/46), [docs/referenced-relationships.md](docs/referenced-relationships.md)).
 - The configuration can be published with `vendor:publish --tag=config`.
@@ -80,6 +80,7 @@ See [UPGRADE-4.0.md](UPGRADE-4.0.md) for the migration guide.
 - Partial requests wrapped the whole `EmbedsOne` mini model in `ref_id`.
 - An empty `EmbedsOne` relation returned an empty model instead of `null` (as in 3.x).
 - Embedded models did not get a generated key (the 5.x key name is `id`) and string ids were not converted to `ObjectId`.
+- `mongo-sync:benchmark` read, touched and deleted the first `count` documents of the collection, which could be existing data, and left the documents it inserted behind: it now reads, updates and deletes only the documents it inserted, removes them in a `finally` block (also when an operation fails), refuses an iteration count below 1 and runs only in the `local` and `testing` environments unless `--force` is passed.
 - `mongo-sync:benchmark` always crashed (it imported a non-existent facade) and exited 0 for an unknown model.
 - `drop:collection`, `model-doc:generate` and `mongo-sync:check-config` did not find models in subdirectories of `model_path`.
 - `mongo-sync:check-config` exited 0 when the model directory could not be read.
