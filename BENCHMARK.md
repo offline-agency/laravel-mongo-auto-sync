@@ -6,6 +6,8 @@ You can use the provided command to benchmark your MongoDB models.
 php artisan mongo-sync:benchmark "App\Models\Article" 1000
 ```
 
+It creates `count` documents with `save()`, reads, touches and deletes only those, and removes them at the end (also when an operation fails); existing documents are never read or changed. It runs only in the `local` and `testing` environments unless `--force` is passed.
+
 ## Comparison MongoDB vs MySQL
 
 This section is a placeholder for your own benchmark results.
