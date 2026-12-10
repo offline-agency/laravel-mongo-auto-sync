@@ -363,15 +363,19 @@ trait RelationshipMongoTrait
                 self::writeOwnedChild($plan->method, $owner, $child, fn (MDModel $child) => $child->delete(), skipWhenGone: true);
             }
             foreach ($plan->updates as $update) {
-                self::writeOwnedChild($plan->method, $owner, $update['child'], function (MDModel $child) use ($plan, $parentKey, $update) {
+                $revision = $update['revision'];
+                // a revision read by the client is part of the write's filter, as the ownership is
+                $constraint = $revision === null ? $owner : (clone $owner)->whereIn(MDModel::SYNC_REVISION, $revision === 0 ? [null, 0] : [$revision]);
+                self::writeOwnedChild($plan->method, $constraint, $update['child'], function (MDModel $child) use ($plan, $parentKey, $update) {
                     $child->setAttribute($plan->foreignKey, $parentKey);
                     $child->updateWithSync(new Request($update['attributes']));
-                }, skipWhenGone: false);
+                }, skipWhenGone: false, conflict: $revision === null ? null : ReferencedConflictException::changedByAnotherRequest($plan->method));
             }
         }
         foreach ($plan->creates as $create) {
             $child = (new ($plan->childClass))->setConnection($plan->childConnection);
             $child->setAttribute($plan->foreignKey, $parentKey);
+            $child->setAttribute(MDModel::SYNC_REVISION, 1);
             if ($create['id'] === null) {
                 $child->storeWithSync(new Request($create['attributes']));
 
@@ -435,10 +439,11 @@ trait RelationshipMongoTrait
      *
      * @param  EloquentBuilder<MDModel>  $owner
      * @param  callable(MDModel): mixed  $write
+     * @param  ReferencedConflictException|null  $conflict  thrown instead of the "changed owner" conflict
      *
      * @throws ReferencedConflictException
      */
-    private static function writeOwnedChild(string $method, EloquentBuilder $owner, MDModel $child, callable $write, bool $skipWhenGone): void
+    private static function writeOwnedChild(string $method, EloquentBuilder $owner, MDModel $child, callable $write, bool $skipWhenGone, ?ReferencedConflictException $conflict = null): void
     {
         try {
             if (! (clone $owner)->whereKey($child->getKey())->exists()) {
@@ -449,7 +454,7 @@ trait RelationshipMongoTrait
             if ($skipWhenGone) {
                 return;
             }
-            throw new ReferencedConflictException("A referenced document of relationship '{$method}' changed owner while it was being written.");
+            throw $conflict ?? new ReferencedConflictException("A referenced document of relationship '{$method}' changed owner while it was being written.");
         }
     }
 

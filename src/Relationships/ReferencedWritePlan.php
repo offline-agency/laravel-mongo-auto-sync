@@ -15,7 +15,7 @@ final class ReferencedWritePlan
      * @param  class-string<MDModel>  $childClass
      * @param  string  $childConnection  the connection holding the children (the parent's, see SyncContext::targetModel())
      * @param  list<array{id: string|null, attributes: array<string, mixed>}>  $creates  the children to create: the id chosen by the client ('clientIds' relationships) or null, and the attributes
-     * @param  list<array{child: MDModel, attributes: array<string, mixed>}>  $updates  children of the parent to update
+     * @param  list<array{child: MDModel, attributes: array<string, mixed>, revision: int|null}>  $updates  children of the parent to update, with the revision the payload read them at (null: any)
      * @param  list<MDModel>  $deletes  children of the parent that the payload leaves out
      * @param  EloquentBuilder<MDModel>|null  $owner  query of the declared relation (null for a new parent): the condition every update and delete of a child must still satisfy when it is written
      */

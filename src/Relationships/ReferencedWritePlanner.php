@@ -62,7 +62,8 @@ final class ReferencedWritePlanner
         foreach ($documents as $document) {
             $attributes = self::attributes($document);
             $id = self::id($method, $attributes);
-            unset($attributes['id'], $attributes['_id']);
+            $revision = self::revision($method, $attributes);
+            unset($attributes['id'], $attributes['_id'], $attributes[MDModel::SYNC_REVISION]);
 
             foreach (array_keys($attributes) as $field) {
                 if (! in_array($field, $writable, true)) {
@@ -86,9 +87,12 @@ final class ReferencedWritePlanner
             }
             // the same message for an unknown id and for another parent's child: no existence oracle
             $child = $childrenById[$id] ?? throw new InvalidRequestException("Referenced document not found in relationship '{$method}'.");
+            if ($revision !== null && self::storedRevision($child) !== $revision) {
+                throw ReferencedConflictException::changedByAnotherRequest($method);
+            }
             $child->assertFullRequestIsValid(new Request($attributes));
             $retained[$id] = true;
-            $updates[] = ['child' => $child, 'attributes' => $attributes];
+            $updates[] = ['child' => $child, 'attributes' => $attributes, 'revision' => $revision];
         }
 
         $deletes = array_values(array_filter($children, fn (MDModel $child) => ! isset($retained[SyncHelper::toString($child->getKey())])));
@@ -197,6 +201,37 @@ final class ReferencedWritePlanner
         $attributes = json_decode((string) json_encode($document), true);
 
         return SyncHelper::attributes(is_array($attributes) ? $attributes : []);
+    }
+
+    /**
+     * The revision a document of an existing child was read at (MDModel::SYNC_REVISION), or null when the payload
+     * sends none: the child is then written whatever its revision (last write wins).
+     *
+     * @param  array<string, mixed>  $attributes
+     *
+     * @throws InvalidRequestException
+     */
+    private static function revision(string $method, array $attributes): ?int
+    {
+        if (! array_key_exists(MDModel::SYNC_REVISION, $attributes)) {
+            return null;
+        }
+        $revision = $attributes[MDModel::SYNC_REVISION];
+        if (! is_int($revision) || $revision < 0) {
+            throw new InvalidRequestException('Invalid '.MDModel::SYNC_REVISION." in relationship '{$method}': expected a non-negative integer.");
+        }
+
+        return $revision;
+    }
+
+    /**
+     * The stored revision of a child: 0 for a document written before revisions existed.
+     */
+    public static function storedRevision(MDModel $child): int
+    {
+        $revision = $child->getAttribute(MDModel::SYNC_REVISION);
+
+        return is_int($revision) ? $revision : 0;
     }
 
     /**

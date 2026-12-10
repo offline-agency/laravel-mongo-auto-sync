@@ -215,9 +215,14 @@ trait MainMongoTrait
         foreach ($this->writeConstraints as $owner) {
             $query->mergeConstraintsFrom($owner);
         }
-        if ($this->writeConstraints !== [] && $query instanceof Builder) {
-            // the write itself is the check: matching no document throws before the "after" events fire
-            $query->requireMatch();
+        if ($query instanceof Builder) {
+            if ($this->writeConstraints !== []) {
+                // the write itself is the check: matching no document throws before the "after" events fire
+                $query->requireMatch();
+            } elseif (array_key_exists(MDModel::SYNC_REVISION, $this->getOriginal())) {
+                // a document with a revision gets a new one on every write, wherever it is written from
+                $query->incrementRevision();
+            }
         }
 
         return $query;
