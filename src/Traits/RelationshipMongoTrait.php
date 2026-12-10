@@ -8,7 +8,9 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use LogicException;
+use MongoDB\BSON\ObjectId;
 use MongoDB\BSON\UTCDateTime;
+use MongoDB\Driver\Exception\BulkWriteException;
 use MongoDB\Laravel\Connection as MongoConnection;
 use MongoDB\Laravel\Query\Builder as MongoQueryBuilder;
 use OfflineAgency\MongoAutoSync\Context\SyncContext;
@@ -367,11 +369,42 @@ trait RelationshipMongoTrait
                 }, skipWhenGone: false);
             }
         }
-        foreach ($plan->creates as $attributes) {
+        foreach ($plan->creates as $create) {
             $child = (new ($plan->childClass))->setConnection($plan->childConnection);
             $child->setAttribute($plan->foreignKey, $parentKey);
-            $child->storeWithSync(new Request($attributes));
+            if ($create['id'] === null) {
+                $child->storeWithSync(new Request($create['attributes']));
+
+                continue;
+            }
+            $child->setAttribute($child->getKeyName(), new ObjectId($create['id']));
+            try {
+                $child->storeWithSync(new Request($create['attributes']));
+            } catch (BulkWriteException $exception) {
+                if (! self::isDuplicateKey($exception)) {
+                    throw $exception;
+                }
+                // another attempt of the same request created the child first: apply this one as its update
+                $existing = $owner === null ? null : (clone $owner)->whereKey($create['id'])->first();
+                if (! $existing instanceof MDModel) {
+                    throw ReferencedConflictException::idInUse($plan->method);
+                }
+                self::writeOwnedChild($plan->method, $owner, $existing, function (MDModel $child) use ($create) {
+                    $child->updateWithSync(new Request($create['attributes']));
+                }, skipWhenGone: false);
+            }
         }
+    }
+
+    private static function isDuplicateKey(BulkWriteException $exception): bool
+    {
+        foreach ($exception->getWriteResult()->getWriteErrors() as $error) {
+            if ($error->getCode() === 11000) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

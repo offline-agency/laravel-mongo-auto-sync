@@ -32,6 +32,7 @@ final class ReferencedWritePlanner
     {
         [$childClass, $foreignKey, $localKey, $instance] = self::relationship($parent, $method, $relation);
         $isHasOne = $instance instanceof HasOne;
+        $clientIds = self::clientIds($method, $relation);
 
         // every condition of the declared relation (foreign key, local key, extra wheres) and the child's global scopes,
         // on the connection of the parent (a child model sharing the parent model's connection follows a parent stored
@@ -57,6 +58,7 @@ final class ReferencedWritePlanner
         $creates = [];
         $updates = [];
         $retained = [];
+        $createdIds = [];
         foreach ($documents as $document) {
             $attributes = self::attributes($document);
             $id = self::id($method, $attributes);
@@ -68,15 +70,19 @@ final class ReferencedWritePlanner
                 }
             }
 
-            if ($id === null) {
+            if (isset($retained[$id]) || isset($createdIds[$id])) {
+                throw new InvalidRequestException("Duplicate referenced document in relationship '{$method}'.");
+            }
+            if ($id === null || ($clientIds && ! isset($childrenById[$id]))) {
                 // the child's own full-request contract, checked before anything is written
                 SyncContext::targetModel($parent::class, SyncContext::connectionName($parent), $childClass)->assertFullRequestIsValid(new Request($attributes));
-                $creates[] = $attributes;
+                if ($id !== null) {
+                    self::assertClientIdIsFree($method, $childModel, $id);
+                    $createdIds[$id] = true;
+                }
+                $creates[] = ['id' => $id, 'attributes' => $attributes];
 
                 continue;
-            }
-            if (isset($retained[$id])) {
-                throw new InvalidRequestException("Duplicate referenced document in relationship '{$method}'.");
             }
             // the same message for an unknown id and for another parent's child: no existence oracle
             $child = $childrenById[$id] ?? throw new InvalidRequestException("Referenced document not found in relationship '{$method}'.");
@@ -106,6 +112,41 @@ final class ReferencedWritePlanner
         $children = $owner === null ? [] : array_values(array_filter((clone $owner)->get()->all(), fn ($child) => $child instanceof MDModel));
 
         return new ReferencedWritePlan($method, $childClass, SyncContext::connectionName($childModel), $foreignKey, $localKey, [], [], $children, $owner);
+    }
+
+    /**
+     * The 'clientIds' option of a relationship (default false): new children may carry an id chosen by the client, so
+     * a retried request finds the children it already created instead of creating them again.
+     *
+     * @param  array<string, mixed>  $relation
+     *
+     * @throws InvalidConfigurationException
+     */
+    private static function clientIds(string $method, array $relation): bool
+    {
+        $clientIds = $relation['clientIds'] ?? false;
+        if (! is_bool($clientIds)) {
+            throw new InvalidConfigurationException("The clientIds option of relationship '{$method}' must be a boolean.");
+        }
+
+        return $clientIds;
+    }
+
+    /**
+     * A client id must be an ObjectId that no document of the child collection holds yet (soft-deleted ones and those
+     * other global scopes hide included). With 'clientIds' an id therefore reveals whether a child exists.
+     *
+     * @throws InvalidRequestException
+     * @throws ReferencedConflictException
+     */
+    private static function assertClientIdIsFree(string $method, MDModel $childModel, string $id): void
+    {
+        if (preg_match('/^[0-9a-f]{24}$/i', $id) !== 1) {
+            throw new InvalidRequestException("Invalid id in relationship '{$method}': expected an ObjectId string.");
+        }
+        if ($childModel->newQueryWithoutScopes()->whereKey($id)->exists()) {
+            throw ReferencedConflictException::idInUse($method);
+        }
     }
 
     /**
