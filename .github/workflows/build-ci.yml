@@ -80,9 +80,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        php: ['8.4', '8.5']
+        php: ['8.4', '8.5', '8.6']
         laravel: ['12.*', '13.*']
         mongodb: ['7.0', '8.0']
+        # PHP 8.6 + Laravel 13 non è installabile: Laravel 13 richiede Pest 4, e nessuna release di
+        # Pest 4 supporta PHP 8.6 (le versioni di paratest compatibili con 8.6 richiedono PHPUnit 13,
+        # in conflitto con Pest 4). Riattivare quando Pest supporta PHP 8.6.
+        exclude:
+          - php: '8.6'
+            laravel: '13.*'
         include:
           - laravel: '12.*'
             testbench: '10.*'

@@ -92,8 +92,10 @@ composer require offline-agency/laravel-mongo-auto-sync
 
 | Laravel     | PHP    | Package     |
 | ----------- | ------ | ----------- |
-| 12.69+ / 13.30+ | 8.4, 8.5 | 4.x     |
+| 12.69+ / 13.30+ | 8.4, 8.5, 8.6 | 4.x     |
 | 5.x - 8.x   | ≥ 7.4  | 2.x / 3.x   |
+
+PHP 8.6 is tested with Laravel 12 only: Pest does not support PHP 8.6 with Laravel 13 yet.
 
 Package 4.x requires `laravel/framework` ^12.69 | ^13.30, `mongodb/laravel-mongodb` ^5.12.2 and `ext-mongodb` ^2.4 (with `mongodb/mongodb` 2.4.2 or later), and is tested on MongoDB 7.0 and 8.0 standalone and on a MongoDB 8.0 replica set. Details and the exact verified combinations: [docs/compatibility](docs/compatibility/test-matrix.md).
 

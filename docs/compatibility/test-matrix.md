@@ -29,7 +29,7 @@ Coverage (pcov, PHP 8.4, replica set, branch A at `0c1bb44`): **100.00 %** of li
 | Job | Cells | Blocking |
 | --- | --- | --- |
 | `lint` (Pint), `static-analysis` (PHPStan) | PHP 8.4, latest | yes |
-| `tests` | PHP 8.4/8.5 x Laravel 12/13 x MongoDB 7.0/8.0 (8 cells), coverage on PHP 8.4 / L13 / 8.0 | yes (no `continue-on-error`) |
+| `tests` | PHP 8.4/8.5 x Laravel 12/13 and PHP 8.6 x Laravel 12, x MongoDB 7.0/8.0 (10 cells; PHP 8.6 + Laravel 13 waits for a Pest release that supports PHP 8.6), coverage on PHP 8.4 / L13 / 8.0 | yes (no `continue-on-error`) |
 | `reference` | laravel-mongodb 5.11.0 + mongodb/mongodb 2.5.0 on Laravel 12 and 13 | yes |
 | `lowest` | ext-mongodb 2.4.0 (checked), `--prefer-lowest`, Laravel 12 and 13, Pest only | yes |
 | `replica-set` | single-node rs0 on MongoDB 8.0; fails when the transaction tests are skipped or do not pass | yes |
