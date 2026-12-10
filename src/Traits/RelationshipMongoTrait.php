@@ -206,9 +206,10 @@ trait RelationshipMongoTrait
             throw new LogicException('Target sync requires a MongoDB connection, got '.get_class($connection));
         }
 
-        // raw filter: whereIn('_id') would convert a 24-hex string id to an ObjectId and miss documents stored with a string _id
+        // raw filter: whereIn('_id') would convert a 24-hex string id to an ObjectId and miss documents stored with a
+        // string _id; the key keeps its type: an integer _id is matched as an integer, never as the string of its digits
         // @phpstan-ignore argument.type (laravel-mongodb's whereRaw() accepts a filter array; the phpdoc is inherited from Illuminate)
-        return $query->whereRaw(['_id' => ['$in' => SyncHelper::idVariants(SyncHelper::toString($this->getKey()))]]);
+        return $query->whereRaw(['_id' => ['$in' => SyncHelper::idVariants(SyncHelper::storedKey($this))]]);
     }
 
     /**
@@ -216,7 +217,9 @@ trait RelationshipMongoTrait
      */
     private function reloadEmbedded(string $method): void
     {
-        $fresh = $this->newQueryWithoutScopes()->find($this->getKey());
+        // find() casts the key to the model's key type: read it with its stored type
+        // @phpstan-ignore argument.type (laravel-mongodb's whereRaw() accepts a filter array)
+        $fresh = $this->newQueryWithoutScopes()->whereRaw(['_id' => ['$in' => SyncHelper::idVariants(SyncHelper::storedKey($this))]])->first();
         if (! $fresh instanceof MDModel) {
             return;
         }

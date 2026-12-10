@@ -8,7 +8,7 @@
         "ext-json": "*",
         "ext-mongodb": "^2.4",
         "laravel/framework": "^12.69|^13.30",
-        "mongodb/laravel-mongodb": "^5.11",
+        "mongodb/laravel-mongodb": "^5.12.2",
         "nunomaduro/termwind": "^2.3"
     },
     "require-dev": {

@@ -46,11 +46,15 @@ it('extracts distinct non-empty ref ids from a mixed collection of embedded item
         ['ref_id' => 'model-1'],
         ['ref_id' => ''],
         ['ref_id' => 123],
+        ['ref_id' => '123'],
+        ['ref_id' => 123],
+        ['ref_id' => 1.5],
         42,
         'not-an-item',
     ]);
 
-    expect(SyncHelper::refIds($items))->toBe(['model-1', 'array-1', 'obj-1']);
+    // the integer 123 and the string "123" are two ids
+    expect(SyncHelper::refIds($items))->toBe(['model-1', 'array-1', 'obj-1', 123, '123']);
 });
 
 it('returns no ref ids for a non iterable scalar value', function () {
@@ -87,10 +91,11 @@ it('returns both stored forms of an id', function () {
         ->and(SyncHelper::idVariants('custom-id'))->toBe(['custom-id']);
 });
 
-it('returns no id variants for empty or non string ids', function () {
+it('returns no id variants for empty or non string ids, and the integer alone for an integer', function () {
     expect(SyncHelper::idVariants(''))->toBe([])
         ->and(SyncHelper::idVariants(null))->toBe([])
-        ->and(SyncHelper::idVariants(123))->toBe([]);
+        ->and(SyncHelper::idVariants(1.5))->toBe([])
+        ->and(SyncHelper::idVariants(123))->toBe([123]);
 });
 
 it('builds the request to sync on target with the mini model items', function () {

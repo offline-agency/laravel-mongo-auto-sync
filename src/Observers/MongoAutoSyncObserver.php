@@ -41,8 +41,8 @@ class MongoAutoSyncObserver
         foreach ($this->embeddedRelationsWithTarget($model) as $method => $relation) {
             $current = SyncHelper::refIds(Arr::get($model->getAttributes(), $method));
             $original = SyncHelper::refIds($model->getRawOriginal($method));
-            $removed = array_values(array_diff($original, $current));
-            $added = array_values(array_diff($current, $original));
+            $removed = SyncHelper::diffIds($original, $current);
+            $added = SyncHelper::diffIds($current, $original);
 
             $changed = $added !== [] || $model->wasRecentlyCreated || $model->wasChanged();
             if ($model->isCoalescingTargetSync()) {
