@@ -1,6 +1,7 @@
 # .github/workflows/build-ci.yml
-# Nome del workflow volutamente invariato ("CI"): il badge del README punta a build-ci.yml
-# e release.yml si aggancia al workflow chiamato "CI".
+# Nome del workflow volutamente invariato ("CI"): il badge del README punta a build-ci.yml.
+# Il job finale "release" pubblica la release (offline-agency/conventional-release-action)
+# dopo un push verde su master.
 name: CI
 
 on:
@@ -11,7 +12,8 @@ on:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # Su master non si annulla mai un run: il job release potrebbe essere a metà pubblicazione.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
 
 permissions:
   contents: read
@@ -151,7 +153,7 @@ jobs:
           MONGO_HOST: 127.0.0.1
           MONGO_PORT: 27017
           MONGO_DATABASE: unittest
-        run: vendor/bin/pest ${{ matrix.coverage == true && '--coverage --coverage-clover=coverage.xml' || '' }}
+        run: vendor/bin/pest ${{ matrix.coverage == true && '--coverage --min=100 --coverage-clover=coverage.xml' || '' }}
 
       - name: Upload coverage to Codecov
         if: matrix.coverage == true
@@ -312,3 +314,38 @@ jobs:
           # the transaction tests must have run: 3 passed, none skipped
           vendor/bin/pest --colors=never tests/Compatibility/TransactionTest.php | tee tx.log
           grep -Eq "Tests: +3 passed" tx.log
+
+  # ------------------------------------------------------------------
+  # RELEASE: dopo un push su master con tutti i job verdi, Offline Agency
+  # Conventional Release tagga esattamente il commit testato (vX.Y.Z) e
+  # crea la GitHub Release. Versione dai conventional commits dall'ultimo
+  # tag vX.Y.Z: "!" o BREAKING CHANGE -> major, feat -> minor,
+  # fix/perf/refactor/revert -> patch, solo docs/test/ci/chore -> nessuna.
+  # Packagist si aggiorna tramite l'hook GitHub; i secret opzionali
+  # PACKAGIST_USERNAME / PACKAGIST_TOKEN aggiungono un ping esplicito.
+  # ------------------------------------------------------------------
+  release:
+    name: Release
+    needs: [lint, static-analysis, tests, reference, lowest, replica-set]
+    if: github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    concurrency:
+      group: conventional-release-${{ github.repository }}
+      cancel-in-progress: false
+    env:
+      PACKAGIST_USERNAME: ${{ secrets.PACKAGIST_USERNAME }}
+      PACKAGIST_TOKEN: ${{ secrets.PACKAGIST_TOKEN }}
+    steps:
+      - id: release
+        uses: offline-agency/conventional-release-action@ec74df5287edba2bd42e4a1f058948db4168bc2d # v1.0.0
+
+      - name: Notify Packagist (optional)
+        if: steps.release.outputs.result == 'released' && env.PACKAGIST_USERNAME != '' && env.PACKAGIST_TOKEN != ''
+        run: |
+          curl -fsS -X POST \
+            "https://packagist.org/api/update-package?username=${PACKAGIST_USERNAME}&apiToken=${PACKAGIST_TOKEN}" \
+            -H 'Content-Type: application/json' \
+            -d "{\"repository\":{\"url\":\"${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}\"}}"
