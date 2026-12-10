@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Log;
+use MongoDB\Laravel\Connection as MongoConnection;
 use OfflineAgency\MongoAutoSync\Context\SyncContext;
 use OfflineAgency\MongoAutoSync\Eloquent\Builder;
 use OfflineAgency\MongoAutoSync\Exceptions\InvalidConfigurationException;
@@ -102,17 +103,19 @@ trait MainMongoTrait
     {
         $this->logSyncDebug('storeWithSync started for model: '.get_class($this));
 
-        $this->initDataForSync($request, $additionalData, $options, $target_additional_data);
-        $this->validateRelationshipRequest($request, $this->getHasPartialRequest());
-        $this->storesNewDocument = ! $this->exists;
-        try {
-            $this->withTargetSyncOption($options, fn () => $this->withCoalescedTargetSync(function () use ($request, $options) {
-                $this->storeEditAllItems($request, 'add', $options);
-                $this->processAllRelationships($request, 'add', '', '', $options);
-            }));
-        } finally {
-            $this->storesNewDocument = false;
-        }
+        $this->withTransactionOption($options, function () use ($request, $additionalData, $options, $target_additional_data) {
+            $this->initDataForSync($request, $additionalData, $options, $target_additional_data);
+            $this->validateRelationshipRequest($request, $this->getHasPartialRequest());
+            $this->storesNewDocument = ! $this->exists;
+            try {
+                $this->withTargetSyncOption($options, fn () => $this->withCoalescedTargetSync(function () use ($request, $options) {
+                    $this->storeEditAllItems($request, 'add', $options);
+                    $this->processAllRelationships($request, 'add', '', '', $options);
+                }));
+            } finally {
+                $this->storesNewDocument = false;
+            }
+        });
 
         // Dispatch the creation event
         $this->fireModelEvent('storeWithSync');
@@ -137,12 +140,14 @@ trait MainMongoTrait
     {
         $this->logSyncDebug('updateWithSync started for model: '.get_class($this).' with ID: '.SyncHelper::toString($this->getKey()));
 
-        $this->initDataForSync($request, $additionalData, $options, $target_additional_data);
-        $this->validateRelationshipRequest($request, $this->getHasPartialRequest());
-        $this->withTargetSyncOption($options, fn () => $this->withCoalescedTargetSync(function () use ($request, $options) {
-            $this->storeEditAllItems($request, 'update', $options);
-            $this->processAllRelationships($request, 'update', '', '', $options);
-        }));
+        $this->withTransactionOption($options, function () use ($request, $additionalData, $options, $target_additional_data) {
+            $this->initDataForSync($request, $additionalData, $options, $target_additional_data);
+            $this->validateRelationshipRequest($request, $this->getHasPartialRequest());
+            $this->withTargetSyncOption($options, fn () => $this->withCoalescedTargetSync(function () use ($request, $options) {
+                $this->storeEditAllItems($request, 'update', $options);
+                $this->processAllRelationships($request, 'update', '', '', $options);
+            }));
+        });
 
         // Dispatch the update event
         $this->fireModelEvent('updateWithSync');
@@ -284,6 +289,51 @@ trait MainMongoTrait
     }
 
     /**
+     * Run $operation honouring the 'transaction' option of storeWithSync() / updateWithSync() / destroyWithSync()
+     * (default false): in one MongoDB transaction on this model's connection, so the document, its referenced
+     * children and the synchronous target writes on that connection are committed or rolled back together.
+     * Inside a transaction the caller opened, $operation joins it. A transient transaction error retries the whole
+     * operation (3 attempts), each from the state this instance had before the first one. Transactions need a
+     * replica set or a sharded cluster: on a standalone server the server's error is thrown and nothing is written.
+     *
+     * @param  array<string, mixed>  $options
+     *
+     * @throws InvalidConfigurationException
+     */
+    private function withTransactionOption(array $options, callable $operation): void
+    {
+        $transaction = $options['transaction'] ?? false;
+        if (! is_bool($transaction)) {
+            throw new InvalidConfigurationException('The transaction option must be a boolean.');
+        }
+        if (! $transaction) {
+            $operation();
+
+            return;
+        }
+        $connection = $this->getConnection();
+        if (! $connection instanceof MongoConnection) {
+            throw new InvalidConfigurationException('The transaction option needs a MongoDB connection.');
+        }
+        // inside the caller's transaction: join it. The session decides, not transactionLevel(): laravel-mongodb
+        // leaves the level at 1 after a transaction that failed
+        if ($connection->getSession()?->isInTransaction() === true) {
+            $operation();
+
+            return;
+        }
+
+        $state = [$this->exists, $this->wasRecentlyCreated, $this->getAttributes(), $this->getOriginal(), $this->getChanges()];
+        $connection->transaction(function () use ($operation, $state) {
+            [$this->exists, $this->wasRecentlyCreated, $attributes, $original, $changes] = $state;
+            $this->setRawAttributes($original, true);
+            $this->setRawAttributes($attributes);
+            $this->changes = $changes;
+            $operation();
+        }, 3);
+    }
+
+    /**
      * Run $operation honouring the 'sync_targets' option of storeWithSync() / updateWithSync() (default true).
      *
      * @param  array<string, mixed>  $options
@@ -359,9 +409,25 @@ trait MainMongoTrait
 
     /**
      * @param  bool  $syncTargets
+     * @param  array<string, mixed>  $options  'transaction' => true deletes the document and its referenced children in one transaction
      * @return $this
+     *
+     * @throws MongoAutoSyncException
      */
-    public function destroyWithSync($syncTargets = true)
+    public function destroyWithSync($syncTargets = true, array $options = [])
+    {
+        $this->withTransactionOption($options, fn () => $this->destroyRelationshipsAndDocument((bool) $syncTargets));
+
+        // Dispatch the destroy event
+        $this->fireModelEvent('destroyWithSync');
+
+        return $this;
+    }
+
+    /**
+     * @throws MongoAutoSyncException
+     */
+    private function destroyRelationshipsAndDocument(bool $syncTargets): void
     {
         // Get the relation info
         $relations = $this->getMongoRelation();
@@ -405,11 +471,6 @@ trait MainMongoTrait
         } else {
             $this->withoutTargetSync(fn () => $this->delete());
         }
-
-        // Dispatch the destroy event
-        $this->fireModelEvent('destroyWithSync');
-
-        return $this;
     }
 
     /**
