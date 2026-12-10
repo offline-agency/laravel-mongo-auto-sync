@@ -165,11 +165,12 @@ jobs:
 
   # ------------------------------------------------------------------
   # REFERENCE: combinazione esatta e riproducibile della release upstream
-  # selezionata (mongodb/laravel-mongodb 5.11.0, mongodb/mongodb 2.5.0).
+  # selezionata (mongodb/laravel-mongodb 5.12.2, mongodb/mongodb 2.5.0).
+  # 5.12.2 è la prima release senza advisory di sicurezza: Composer blocca le precedenti.
   # Il pin vale solo per questa cella, non per i consumatori.
   # ------------------------------------------------------------------
   reference:
-    name: Reference / laravel-mongodb 5.11.0 / Laravel ${{ matrix.laravel }}
+    name: Reference / laravel-mongodb 5.12.2 / Laravel ${{ matrix.laravel }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -200,7 +201,7 @@ jobs:
           tools: composer:v2
       - name: Install the exact reference versions
         run: |
-          composer require "mongodb/laravel-mongodb:5.11.0" "mongodb/mongodb:2.5.0" "laravel/framework:${{ matrix.laravel }}" "orchestra/testbench:${{ matrix.testbench }}" --no-update
+          composer require "mongodb/laravel-mongodb:5.12.2" "mongodb/mongodb:2.5.0" "laravel/framework:${{ matrix.laravel }}" "orchestra/testbench:${{ matrix.testbench }}" --no-update
           composer update --prefer-dist --no-progress --prefer-stable
           composer audit
           composer check-platform-reqs
