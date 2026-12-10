@@ -60,17 +60,26 @@ trait RelationshipMongoTrait
             $is_EO_target = SyncHelper::is_EO($typeOnTarget);
 
             $key = $parent.$method.$counter;
-            $is_skippable = $this->getIsSkippable($request->has($key), $hasTarget);
+            // keep mode: a full store creating the document stores an omitted relationship empty, as an explicit
+            // null; otherwise a missing relationship without target is left as stored, one with target only
+            // refreshes its targets. An embedded document is rebuilt from the request: an omitted relationship
+            // of it is still rejected.
+            $emptyOnNewDocument = ! $request->has($key) && $parent === '' && $this->storesNewDocument
+                && ! $this->getHasPartialRequest() && $this->keepsMissingRelationships();
+            $hasKey = $request->has($key) || $emptyOnNewDocument;
+            $is_skippable = ! $hasKey && ($parent === ''
+                ? $this->keepsMissingRelationship($hasTarget)
+                : $this->getIsSkippable(false, $hasTarget));
 
             if ($is_skippable) {
                 continue;
             }
             $partialRequest = $this->getPartialGeneratedRequest();
-            $current_request = $request->has($key) ? $request : ($partialRequest ?? $request);
+            $current_request = $hasKey ? $request : ($partialRequest ?? $request);
 
-            $value = $this->getRelationshipRequest($key, $current_request);
+            $value = $emptyOnNewDocument ? null : $this->getRelationshipRequest($key, $current_request);
 
-            $is_embeds_has_to_be_updated = $request->has($key);
+            $is_embeds_has_to_be_updated = $hasKey;
 
             if (! is_null($value) && ! ($value == '') && ! ($value == '[]')) {
                 SyncHelper::assertSafeRefIds($key, $value, SyncHelper::idKeysFor($type));

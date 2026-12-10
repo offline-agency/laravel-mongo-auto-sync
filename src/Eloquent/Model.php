@@ -59,9 +59,14 @@ class Model extends MongoDbModel
 
     /**
      * {@inheritdoc}
+     *
+     * @return Builder<static>
      */
     public function newEloquentBuilder($query)
     {
-        return new Builder($query);
+        /** @var Builder<static> $builder */
+        $builder = new Builder($query);
+
+        return $builder;
     }
 }
