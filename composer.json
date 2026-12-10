@@ -6,19 +6,22 @@
     "require": {
         "php": "^8.4",
         "ext-json": "*",
-        "ext-mongodb": "*",
-        "illuminate/support": "^12.0|^13.0",
-        "illuminate/container": "^12.0|^13.0",
-        "illuminate/database": "^12.0|^13.0",
-        "illuminate/events": "^12.0|^13.0",
-        "mongodb/laravel-mongodb": "^5.6"
+        "ext-mongodb": "^2.4",
+        "laravel/framework": "^12.69|^13.30",
+        "mongodb/laravel-mongodb": "^5.11",
+        "nunomaduro/termwind": "^2.3"
     },
     "require-dev": {
-        "larastan/larastan": "^3.0",
         "laravel/pint": "^1.0",
+        "larastan/larastan": "^3.0",
         "orchestra/testbench": "^10.0|^11.0",
-        "phpunit/phpcov": "^11.0|^12.0|^13.0",
-        "phpunit/phpunit": "^11.5|^12.0|^13.0"
+        "pestphp/pest": "^3.7|^4.0",
+        "pestphp/pest-plugin-laravel": "^3.0|^4.0",
+        "mockery/mockery": "^1.6",
+        "brianium/paratest": "^7.7"
+    },
+    "conflict": {
+        "mongodb/mongodb": "<2.4.2"
     },
     "license": "MIT",
     "authors": [
@@ -38,21 +41,22 @@
     "autoload-dev": {
         "psr-4": {
             "Tests\\": "tests/"
-        },
-        "files": [
-            "src/syncUtils.php"
-        ]
+        }
     },
     "scripts": {
-        "test": "vendor/bin/phpunit",
+        "test": "vendor/bin/pest",
+        "test:coverage": "vendor/bin/pest --coverage",
         "lint": "vendor/bin/pint",
         "lint:check": "vendor/bin/pint --test",
-        "stan": "vendor/bin/phpstan analyse --no-progress --memory-limit=1G"
+        "stan": "vendor/bin/phpstan analyse"
     },
     "config": {
         "preferred-install": "dist",
         "sort-packages": true,
-        "optimize-autoloader": true
+        "optimize-autoloader": true,
+        "allow-plugins": {
+            "pestphp/pest-plugin": true
+        }
     },
     "extra": {
         "laravel": {

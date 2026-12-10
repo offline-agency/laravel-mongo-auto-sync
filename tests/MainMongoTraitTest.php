@@ -4,24 +4,17 @@ namespace Tests;
 
 use Exception;
 use Illuminate\Http\Request;
-use Tests\Support\MainMongoTraitHost;
+use OfflineAgency\MongoAutoSync\Traits\MainMongoTrait;
 
-class MainMongoTraitTest extends SyncTestCase
+class MainMongoTraitTest extends TestCase
 {
-    protected MainMongoTraitHost $host;
-
-    protected function setUp(): void
-    {
-        parent::setUp();
-
-        $this->host = new MainMongoTraitHost;
-    }
+    use MainMongoTrait;
 
     public function test_check_property_existence()
     {
         $this->expectException(Exception::class);
 
-        $this->host->checkPropertyExistence(
+        $this->checkPropertyExistence(
             (object) ['key' => 'value'],
             'fake_key'
         );
@@ -31,7 +24,7 @@ class MainMongoTraitTest extends SyncTestCase
     {
         $this->expectException(Exception::class);
 
-        $this->host->checkArrayExistence(
+        $this->checkArrayExistence(
             ['key' => 'value'],
             'fake_key'
         );
@@ -47,7 +40,7 @@ class MainMongoTraitTest extends SyncTestCase
             ['key' => 'value'],
         ]);
 
-        $this->host->callCheckRequestExistence(
+        $this->checkRequestExistence(
             $request,
             'fake_key'
         );

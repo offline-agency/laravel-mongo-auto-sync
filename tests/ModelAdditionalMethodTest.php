@@ -5,29 +5,26 @@ namespace Tests;
 use Carbon\Carbon;
 use DateTime;
 use Exception;
+use Illuminate\Http\Request;
 use MongoDB\BSON\UTCDateTime;
-use Tests\Support\ModelAdditionalMethodHost;
+use OfflineAgency\MongoAutoSync\Traits\Helper;
+use OfflineAgency\MongoAutoSync\Traits\MainMongoTrait;
+use OfflineAgency\MongoAutoSync\Traits\ModelAdditionalMethod;
 
-class ModelAdditionalMethodTest extends SyncTestCase
+class ModelAdditionalMethodTest extends TestCase
 {
-    protected ModelAdditionalMethodHost $host;
-
-    protected function setUp(): void
-    {
-        parent::setUp();
-
-        $this->host = new ModelAdditionalMethodHost;
-    }
+    use SyncHelpers;
 
     public function test_cast_ml()
     {
-        $this->host->setRequest();
+        $model = new TestModelWithTraits;
+        $model->setRequest();
 
         // []
 
-        $this->host->setMl([]);
+        $model->setMl([]);
 
-        $parsed_value = $this->host->castValueToBeSaved('ml', [
+        $parsed_value = $model->castValueToBeSaved('ml', [
             'is-ml' => true,
         ], 'Tests\Models\MiniSubItem');
 
@@ -36,9 +33,9 @@ class ModelAdditionalMethodTest extends SyncTestCase
 
         // null
 
-        $this->host->setMl(null);
+        $model->setMl(null);
 
-        $parsed_value = $this->host->castValueToBeSaved('ml', [
+        $parsed_value = $model->castValueToBeSaved('ml', [
             'is-ml' => true,
         ], 'Tests\Models\MiniSubItem');
 
@@ -48,23 +45,24 @@ class ModelAdditionalMethodTest extends SyncTestCase
 
     public function test_cast_md()
     {
-        $this->host->setRequest();
+        $model = new TestModelWithTraits;
+        $model->setRequest();
 
         // UTCDateTime
 
-        $this->host->setMd(new UTCDateTime(new DateTime));
+        $model->setMd(new UTCDateTime(new DateTime));
 
-        $parsed_value = $this->host->castValueToBeSaved('md', [
+        $parsed_value = $model->castValueToBeSaved('md', [
             'is-md' => true,
         ], 'Tests\Models\MiniSubItem');
 
-        $this->assertEquals($this->host->getMd(), $parsed_value);
+        $this->assertEquals($model->getMd(), $parsed_value);
 
         // '' empty string
 
-        $this->host->setMd('');
+        $model->setMd('');
 
-        $parsed_value = $this->host->castValueToBeSaved('md', [
+        $parsed_value = $model->castValueToBeSaved('md', [
             'is-md' => true,
         ], 'Tests\Models\MiniSubItem');
 
@@ -72,9 +70,9 @@ class ModelAdditionalMethodTest extends SyncTestCase
 
         // null
 
-        $this->host->setMd(null);
+        $model->setMd(null);
 
-        $parsed_value = $this->host->castValueToBeSaved('md', [
+        $parsed_value = $model->castValueToBeSaved('md', [
             'is-md' => true,
         ], 'Tests\Models\MiniSubItem');
 
@@ -82,9 +80,9 @@ class ModelAdditionalMethodTest extends SyncTestCase
 
         // carbon
 
-        $this->host->setMd(Carbon::now());
+        $model->setMd(Carbon::now());
 
-        $parsed_value = $this->host->castValueToBeSaved('md', [
+        $parsed_value = $model->castValueToBeSaved('md', [
             'is-md' => true,
         ], 'Tests\Models\MiniSubItem');
 
@@ -93,15 +91,16 @@ class ModelAdditionalMethodTest extends SyncTestCase
 
     public function test_cast_carbon_date()
     {
-        $this->host->setRequest();
+        $model = new TestModelWithTraits;
+        $model->setRequest();
 
         // Carbon
 
         $now = Carbon::now();
-        $this->host->setCarbonDate($now);
+        $model->setCarbonDate($now);
         $now_utc = new UTCDateTime($now);
 
-        $parsed_value = $this->host->castValueToBeSaved('carbon_date', [
+        $parsed_value = $model->castValueToBeSaved('carbon_date', [
             'is-carbon-date' => true,
         ], 'Tests\Models\MiniSubItem');
 
@@ -109,9 +108,9 @@ class ModelAdditionalMethodTest extends SyncTestCase
 
         // '' empty string
 
-        $this->host->setCarbonDate('');
+        $model->setCarbonDate('');
 
-        $parsed_value = $this->host->castValueToBeSaved('carbon_date', [
+        $parsed_value = $model->castValueToBeSaved('carbon_date', [
             'is-carbon-date' => true,
         ], 'Tests\Models\MiniSubItem');
 
@@ -119,9 +118,9 @@ class ModelAdditionalMethodTest extends SyncTestCase
 
         // null
 
-        $this->host->setCarbonDate(null);
+        $model->setCarbonDate(null);
 
-        $parsed_value = $this->host->castValueToBeSaved('carbon_date', [
+        $parsed_value = $model->castValueToBeSaved('carbon_date', [
             'is-carbon-date' => true,
         ], 'Tests\Models\MiniSubItem');
 
@@ -130,13 +129,14 @@ class ModelAdditionalMethodTest extends SyncTestCase
 
     public function test_cast_array()
     {
-        $this->host->setRequest();
+        $model = new TestModelWithTraits;
+        $model->setRequest();
 
         // filled array
 
-        $this->host->setArray(['key' => 'value']);
+        $model->setArray(['key' => 'value']);
 
-        $parsed_value = $this->host->castValueToBeSaved('array', [
+        $parsed_value = $model->castValueToBeSaved('array', [
             'is-array' => true,
         ], 'Tests\Models\MiniSubItem');
 
@@ -145,9 +145,9 @@ class ModelAdditionalMethodTest extends SyncTestCase
 
         // null
 
-        $this->host->setArray(null);
+        $model->setArray(null);
 
-        $parsed_value = $this->host->castValueToBeSaved('array', [
+        $parsed_value = $model->castValueToBeSaved('array', [
             'is-array' => true,
         ], 'Tests\Models\MiniSubItem');
 
@@ -156,9 +156,9 @@ class ModelAdditionalMethodTest extends SyncTestCase
 
         // getAttributes
 
-        $this->host->setArray($this->createSubItems());
+        $model->setArray($this->createSubItems());
 
-        $parsed_value = $this->host->castValueToBeSaved('array', [
+        $parsed_value = $model->castValueToBeSaved('array', [
             'is-array' => true,
         ], 'Tests\Models\MiniSubItem');
 
@@ -167,7 +167,8 @@ class ModelAdditionalMethodTest extends SyncTestCase
 
     public function test_unique_mini_model()
     {
-        $this->host->setMongoRelation([
+        $model = new TestModelWithTraits;
+        $model->setMongoRelation([
             'relation' => [
                 'type' => 'EmbedsMany',
                 'mode' => 'classic',
@@ -179,26 +180,100 @@ class ModelAdditionalMethodTest extends SyncTestCase
 
         $this->expectException(Exception::class);
 
-        $this->host->getUniqueMiniModelList();
+        $model->getUniqueMiniModelList();
     }
 
     public function test_obj_with_ref_id()
     {
+        $model = new TestModelWithTraits;
         $this->expectException(Exception::class);
 
-        $this->host->getObjWithRefId('', [
+        $model->getObjWithRefId('', [
             'type' => 'fake',
         ]);
     }
 
     public function test_embed_model()
     {
-        $this->host->setMiniModels([
+        $model = new TestModelWithTraits;
+        $model->setMiniModels([
             'modelTargets' => 'App\Models\Relation',
         ]);
 
         $this->expectException(Exception::class);
 
-        $this->host->getEmbedModel('modelTarget');
+        $model->getEmbedModel('modelTarget');
+    }
+}
+
+class TestModelWithTraits
+{
+    use Helper,
+        MainMongoTrait,
+        ModelAdditionalMethod;
+
+    protected $ml;
+
+    protected $md;
+
+    protected $carbon_date;
+
+    protected $array;
+
+    protected $mongoRelation;
+
+    public function getMl()
+    {
+        return $this->ml;
+    }
+
+    public function setMl($ml): void
+    {
+        $this->ml = $ml;
+    }
+
+    public function getMd()
+    {
+        return $this->md;
+    }
+
+    public function setMd($md): void
+    {
+        $this->md = $md;
+    }
+
+    public function getCarbonDate()
+    {
+        return $this->carbon_date;
+    }
+
+    public function setCarbonDate($carbon_date): void
+    {
+        $this->carbon_date = $carbon_date;
+    }
+
+    public function getArray()
+    {
+        return $this->array;
+    }
+
+    public function setArray($array): void
+    {
+        $this->array = $array;
+    }
+
+    public function setRequest()
+    {
+        $this->request = new Request;
+    }
+
+    public function setMongoRelation($mongoRelation)
+    {
+        $this->mongoRelation = $mongoRelation;
+    }
+
+    public function setMiniModels($mini_models)
+    {
+        $this->mini_models = $mini_models;
     }
 }
