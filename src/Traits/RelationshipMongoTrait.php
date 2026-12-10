@@ -360,7 +360,7 @@ trait RelationshipMongoTrait
         if ($owner !== null) {
             foreach ($applyDeletes ? $plan->deletes : [] as $child) {
                 // a child that left the parent meanwhile is no longer this parent's to delete
-                self::writeOwnedChild($plan->method, $owner, $child, fn (MDModel $child) => $child->delete(), skipWhenGone: true);
+                self::writeOwnedChild($plan->method, $owner, $child, self::destroyChild(...), skipWhenGone: true);
             }
             foreach ($plan->updates as $update) {
                 $revision = $update['revision'];
@@ -426,8 +426,22 @@ trait RelationshipMongoTrait
             return;
         }
         foreach ($plan->deletes as $child) {
-            self::writeOwnedChild($method, $plan->owner, $child, fn (MDModel $child) => $child->delete(), skipWhenGone: true);
+            self::writeOwnedChild($method, $plan->owner, $child, self::destroyChild(...), skipWhenGone: true);
         }
+    }
+
+    /**
+     * Delete a referenced child through its own destroyWithSync(), so its referenced children (onParentDelete)
+     * and its copies on target collections go with it. Run inside writeOwnedChild(): the child's own delete
+     * carries the ownership filter; what destroyWithSync() deletes before it (grandchildren, target copies) does
+     * not, so a child re-parented in that window keeps its document but loses them (see
+     * docs/referenced-relationships.md).
+     *
+     * @throws MongoAutoSyncException
+     */
+    private static function destroyChild(MDModel $child): void
+    {
+        $child->destroyWithSync();
     }
 
     /**
