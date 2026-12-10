@@ -7,7 +7,7 @@
 | PHP | >= 7.4 | ^8.4 |
 | Laravel | 5.x - 8.x | ^12.69 \| ^13.30 |
 | Framework | | `laravel/framework` ^12.69 \| ^13.30 (the package uses `Illuminate\Foundation`) |
-| MongoDB driver | `jenssegers/mongodb` ^3.6 | `mongodb/laravel-mongodb` ^5.11, `ext-mongodb` ^2.4; `mongodb/mongodb` < 2.4.2 is declared as a conflict |
+| MongoDB driver | `jenssegers/mongodb` ^3.6 | `mongodb/laravel-mongodb` ^5.12.2, `ext-mongodb` ^2.4; `mongodb/mongodb` < 2.4.2 is declared as a conflict |
 | MongoDB server | | 7.0 and 8.0 standalone, 8.0 replica set (tested) |
 
 The Laravel floor is the first release of each line without the advisory CVE-2026-102279, and `mongodb/mongodb` 2.4.2 the first without CVE-2026-88023: Composer refuses the older versions.
