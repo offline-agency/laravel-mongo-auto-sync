@@ -9,7 +9,6 @@ return [
             'model_namespace' => 'App',
         ],
     ],
-    'fb_id' => env('FB_ID', ''),
     // null = the application's default queue connection / queue
     'queue_connection' => env('MONGO_AUTO_SYNC_QUEUE_CONNECTION'),
     'queue_name' => env('MONGO_AUTO_SYNC_QUEUE_NAME'),

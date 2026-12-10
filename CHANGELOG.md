@@ -49,6 +49,7 @@ See [UPGRADE-4.0.md](UPGRADE-4.0.md) for the migration guide.
 - Support for PHP < 8.4 and for Laravel releases with known advisories (< 12.69 and 13.0 - 13.29).
 - Application-specific methods, now in [`docs/upgrade/extracted_methods.php`](docs/upgrade/extracted_methods.php) for copy into your project: `MongoCollection::getBySlugAndStatus()`, `getBySlug()`, `getNotDeleted()`, `getPublished()`, `getPublic()`, `getActive()`, `findByAID()`, `hasPermission()`, `hasRole()`, `checkPermission()`; `ModelAdditionalMethod::getPageMetaTag()`; the global helpers `getAID()`, `getPrimaryRequest()` and `processList()`.
 - The global helper `getTypeOnTarget()` (use `Arr::get($relation, 'typeOnTarget', 'EmbedsMany')`).
+- The `fb_id` config key (`FB_ID`), used only by the removed `getPageMetaTag()`.
 - Scrutinizer, StyleCI, Codacy, Coveralls and `phpcs.xml` configurations; `composer.lock` is no longer committed.
 
 ### Fixed

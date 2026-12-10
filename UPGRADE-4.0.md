@@ -42,6 +42,8 @@ These methods contained business logic of specific projects and are no longer pa
 
 Their last implementation is kept in [`docs/upgrade/extracted_methods.php`](docs/upgrade/extracted_methods.php) (not autoloaded): copy the traits or functions you need into your application, for example a `MongoCollection` subclass returned by your models' `newCollection()`.
 
+The `fb_id` config key (`FB_ID`), used only by `getPageMetaTag()` for the `fb:app_id` meta tag, is removed as well. If you copy `getPageMetaTag()`, read the Facebook App ID from your own config: the extracted version uses `config('services.facebook.app_id')`. A published `config/laravel-mongo-auto-sync.php` that still contains `fb_id` keeps working; the package ignores the key.
+
 The other global helpers (`ml()`, `cl()`, `isML()`, `isMD()`, `getTranslatedContent()`, `is_EM()`, `is_EO()`, `hasTarget()`, ...) are unchanged and autoloaded as before.
 
 ## 3. Exceptions

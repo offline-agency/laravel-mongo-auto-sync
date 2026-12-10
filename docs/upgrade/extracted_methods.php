@@ -20,7 +20,7 @@ namespace OfflineAgency\MongoAutoSync\Traits {
             $title = '';
             $description = '';
             $meta_description = '';
-            $fb_id = config('laravel-mongo-auto-sync.fb_id');
+            $fb_id = config('services.facebook.app_id'); // was laravel-mongo-auto-sync.fb_id (removed in 4.0)
             $img_url = '';
             $meta = [];
 
