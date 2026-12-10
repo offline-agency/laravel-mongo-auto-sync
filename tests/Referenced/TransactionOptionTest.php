@@ -207,3 +207,22 @@ it('still opens a transaction after an earlier transaction failed', function () 
     expect(DB::table('ref_authors')->count())->toBe(0)
         ->and(DB::table('ref_books')->count())->toBe(0);
 });
+
+it('joins a transaction the caller started with beginTransaction()', function () {
+    $connection = DB::connection('mongodb');
+    $connection->beginTransaction();
+    $error = null;
+
+    try {
+        (new RefAuthor)->storeWithSync(new Request, ['name' => 'A', 'profile' => '[]', 'books' => json_encode([['title' => 'B1']])], ['transaction' => true]);
+    } catch (DriverException $exception) {
+        $error = $exception->getMessage();
+    } finally {
+        $connection->rollBack();
+    }
+
+    // a replica set writes inside the caller's transaction (rolled back above); a standalone server refuses it
+    transactionOptionReplicaSet() ? expect($error)->toBeNull() : expect($error)->toContain('replica set');
+    expect(DB::table('ref_authors')->count())->toBe(0)
+        ->and(DB::table('ref_books')->count())->toBe(0);
+});

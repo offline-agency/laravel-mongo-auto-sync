@@ -319,18 +319,16 @@ trait MainMongoTrait
         // leaves the level at 1 after a transaction that failed
         if ($connection->getSession()?->isInTransaction() === true) {
             $operation();
-
-            return;
+        } else {
+            $state = [$this->exists, $this->wasRecentlyCreated, $this->getAttributes(), $this->getOriginal(), $this->getChanges()];
+            $connection->transaction(function () use ($operation, $state) {
+                [$this->exists, $this->wasRecentlyCreated, $attributes, $original, $changes] = $state;
+                $this->setRawAttributes($original, true);
+                $this->setRawAttributes($attributes);
+                $this->changes = $changes;
+                $operation();
+            }, 3);
         }
-
-        $state = [$this->exists, $this->wasRecentlyCreated, $this->getAttributes(), $this->getOriginal(), $this->getChanges()];
-        $connection->transaction(function () use ($operation, $state) {
-            [$this->exists, $this->wasRecentlyCreated, $attributes, $original, $changes] = $state;
-            $this->setRawAttributes($original, true);
-            $this->setRawAttributes($attributes);
-            $this->changes = $changes;
-            $operation();
-        }, 3);
     }
 
     /**
