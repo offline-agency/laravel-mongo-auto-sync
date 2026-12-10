@@ -95,7 +95,7 @@ composer require offline-agency/laravel-mongo-auto-sync
 | 12.69+ / 13.30+ | 8.4, 8.5 | 4.x     |
 | 5.x - 8.x   | ≥ 7.4  | 2.x / 3.x   |
 
-Package 4.x requires `laravel/framework` ^12.69 | ^13.30, `mongodb/laravel-mongodb` ^5.11 and `ext-mongodb` ^2.4 (with `mongodb/mongodb` 2.4.2 or later), and is tested on MongoDB 7.0 and 8.0 standalone and on a MongoDB 8.0 replica set. Details and the exact verified combinations: [docs/compatibility](docs/compatibility/test-matrix.md).
+Package 4.x requires `laravel/framework` ^12.69 | ^13.30, `mongodb/laravel-mongodb` ^5.12.2 and `ext-mongodb` ^2.4 (with `mongodb/mongodb` 2.4.2 or later), and is tested on MongoDB 7.0 and 8.0 standalone and on a MongoDB 8.0 replica set. Details and the exact verified combinations: [docs/compatibility](docs/compatibility/test-matrix.md).
 
 Upgrading from 3.x? Read [UPGRADE-4.0.md](UPGRADE-4.0.md).
 
