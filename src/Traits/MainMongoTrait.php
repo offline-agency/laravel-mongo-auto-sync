@@ -374,6 +374,10 @@ trait MainMongoTrait
     {
         foreach ($this->getMongoRelation() as $method => $relation) {
             $method = (string) $method;
+            $type = SyncHelper::toString($relation['type'] ?? null);
+            if (SyncHelper::is_HM($type) || SyncHelper::is_HO($type)) {
+                ReferencedWritePlanner::assertStableLocalKey($this, $method, $relation, $this->nextLocalKeyValue($request, $relation));
+            }
             if (! $request->has($method)) {
                 if (! $partial && ! $this->keepsMissingRelationshipsByConfig()) {
                     throw new InvalidRequestException("Missing relationship '{$method}' in the request.");
@@ -384,13 +388,32 @@ trait MainMongoTrait
             $value = $request->input($method);
             SyncHelper::assertSafeRefIds($method, $value, SyncHelper::idKeysFor($relation['type'] ?? null));
             $documents = $value === null ? [] : SyncHelper::payloadDocuments($method, $value);
-            $type = SyncHelper::toString($relation['type'] ?? null);
             $this->validateEmbeddedRelationshipKeys($request, $method, $relation, $documents);
             if (SyncHelper::is_HM($type) || SyncHelper::is_HO($type)) {
                 // reads only: ownership, writable fields, ids and cardinality are checked before anything is written
                 ReferencedWritePlanner::plan($this, $method, $relation, $documents);
             }
         }
+    }
+
+    /**
+     * The value the local key of a referenced relationship will hold after storeEditAllItems(): the request value
+     * when the request writes that item, otherwise the stored one.
+     *
+     * @param  array<string, mixed>  $relation
+     */
+    private function nextLocalKeyValue(Request $request, array $relation): mixed
+    {
+        $localKey = $relation['localKey'] ?? null;
+        if (! is_string($localKey)) {
+            return null;
+        }
+        $item = $this->getItems()[$localKey] ?? null;
+        if ($item !== null && $request->has($localKey) && SyncHelper::isFillable($item, $this->exists ? 'update' : 'add')) {
+            return $request->input($localKey);
+        }
+
+        return $this->getAttribute($localKey);
     }
 
     /**

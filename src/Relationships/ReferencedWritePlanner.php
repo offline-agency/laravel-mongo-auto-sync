@@ -101,6 +101,43 @@ final class ReferencedWritePlanner
     }
 
     /**
+     * A relationship with a custom local key (books.ref_owner_code = owner.code) identifies the children by that
+     * value. Children are planned again after the parent is saved, so a parent whose local key became another
+     * parent's value would adopt (and delete or overwrite) that parent's children, and orphan its own. Before
+     * anything is written: a stored parent cannot change the local key, and a new parent cannot take a value that
+     * another parent, or an existing child, already uses.
+     *
+     * @param  array<string, mixed>  $relation
+     * @param  mixed  $next  the local key value the parent will hold after the write
+     *
+     * @throws InvalidConfigurationException
+     * @throws InvalidRequestException
+     */
+    public static function assertStableLocalKey(MDModel $parent, string $method, array $relation, mixed $next): void
+    {
+        [$childClass, $foreignKey, $localKey] = self::relationship($parent, $method, $relation);
+        if ($localKey === 'id' || $localKey === $parent->getKeyName()) {
+            return;
+        }
+
+        if ($parent->exists) {
+            if (SyncHelper::toString($parent->getAttribute($localKey)) !== SyncHelper::toString($next)) {
+                throw new InvalidRequestException("The local key '{$localKey}' of relationship '{$method}' cannot change once the document is stored: it would move the relationship to other documents.");
+            }
+
+            return;
+        }
+        if ($next === null || $next === '') {
+            return;
+        }
+
+        $childModel = SyncContext::targetModel($parent::class, SyncContext::connectionName($parent), $childClass);
+        if ($parent->newQuery()->where($localKey, $next)->exists() || $childModel->newQuery()->where($foreignKey, $next)->exists()) {
+            throw new InvalidRequestException("The local key '{$localKey}' of relationship '{$method}' is already used: a new document cannot take over existing children.");
+        }
+    }
+
+    /**
      * Every child the parent owns now through the declared relation, as deletes (destroyWithSync with
      * onParentDelete = delete): no payload, no cardinality check, so legacy HasOne duplicates are deleted too.
      *
