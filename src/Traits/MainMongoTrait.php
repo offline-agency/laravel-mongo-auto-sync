@@ -33,6 +33,11 @@ trait MainMongoTrait
     protected $has_partial_request;
 
     /**
+     * Whether the running storeWithSync() creates the document: it has no stored relationship to keep.
+     */
+    protected bool $storesNewDocument = false;
+
+    /**
      * Number of withoutTargetSync() scopes open on this instance.
      */
     private int $targetSyncDisabledDepth = 0;
@@ -89,10 +94,15 @@ trait MainMongoTrait
 
         $this->initDataForSync($request, $additionalData, $options, $target_additional_data);
         $this->validateRelationshipRequest($request);
-        $this->withTargetSyncOption($options, fn () => $this->withCoalescedTargetSync(function () use ($request, $options) {
-            $this->storeEditAllItems($request, 'add', $options);
-            $this->processAllRelationships($request, 'add', '', '', $options);
-        }));
+        $this->storesNewDocument = ! $this->exists;
+        try {
+            $this->withTargetSyncOption($options, fn () => $this->withCoalescedTargetSync(function () use ($request, $options) {
+                $this->storeEditAllItems($request, 'add', $options);
+                $this->processAllRelationships($request, 'add', '', '', $options);
+            }));
+        } finally {
+            $this->storesNewDocument = false;
+        }
 
         // Dispatch the creation event
         $this->fireModelEvent('storeWithSync');
@@ -252,8 +262,8 @@ trait MainMongoTrait
      * a full request must contain every top-level relationship key (an explicit null, "" or "[]" counts
      * as present), and relationship payloads must hold a list of documents that reference documents only
      * by a plain id.
-     * Partial requests leave omitted relationships unchanged. This is not a recursive validation of
-     * nested relationships.
+     * Partial requests leave omitted relationships unchanged, as full requests do with
+     * `missing_relationships => keep`. This is not a recursive validation of nested relationships.
      *
      * @throws InvalidRequestException
      */
@@ -262,7 +272,7 @@ trait MainMongoTrait
         foreach ($this->getMongoRelation() as $method => $relation) {
             $method = (string) $method;
             if (! $request->has($method)) {
-                if (! $this->getHasPartialRequest()) {
+                if (! $this->keepsMissingRelationships()) {
                     throw new InvalidRequestException("Missing relationship '{$method}' in the request.");
                 }
 
@@ -272,6 +282,7 @@ trait MainMongoTrait
             SyncHelper::assertSafeRefIds($method, $value, SyncHelper::idKeysFor($relation['type'] ?? null));
             $documents = $value === null ? [] : SyncHelper::payloadDocuments($method, $value);
             $type = SyncHelper::toString($relation['type'] ?? null);
+            $this->validateEmbeddedRelationshipKeys($request, $method, $relation, $documents);
             if (SyncHelper::is_HM($type) || SyncHelper::is_HO($type)) {
                 // reads only: ownership, writable fields, ids and cardinality are checked before anything is written
                 ReferencedWritePlanner::plan($this, $method, $relation, $documents);
@@ -403,6 +414,74 @@ trait MainMongoTrait
     public function getHasPartialRequest()
     {
         return $this->has_partial_request;
+    }
+
+    /**
+     * Whether a relationship missing from the request keeps its stored value (and only refreshes its targets):
+     * always in a partial request, in a full one with the `missing_relationships => keep` config.
+     *
+     * @throws InvalidConfigurationException
+     */
+    public function keepsMissingRelationships(): bool
+    {
+        if ($this->getHasPartialRequest()) {
+            return true;
+        }
+
+        $mode = config('laravel-mongo-auto-sync.missing_relationships', 'throw');
+        if (! in_array($mode, ['throw', 'keep'], true)) {
+            throw new InvalidConfigurationException("Invalid 'missing_relationships' configuration: expected 'throw' or 'keep', got ".SyncHelper::toString($mode).'.');
+        }
+
+        return $mode === 'keep';
+    }
+
+    /**
+     * The relationships of the embedded documents a request sends are read from their own keys
+     * (`<method>-<nested method>[-<index>]`): a missing one is reported before anything is written, as the
+     * embedded list is emptied before its documents are rebuilt.
+     *
+     * @param  array<string, mixed>  $relation
+     * @param  array<int|string, mixed>  $documents
+     *
+     * @throws InvalidRequestException
+     */
+    private function validateEmbeddedRelationshipKeys(Request $request, string $method, array $relation, array $documents): void
+    {
+        $type = SyncHelper::toString($relation['type'] ?? null);
+        $model = $relation['model'] ?? null;
+        $isEO = SyncHelper::is_EO($type);
+        if ((! $isEO && ! SyncHelper::is_EM($type)) || ! is_string($model) || ! class_exists($model)) {
+            return;
+        }
+        $embedded = new $model;
+        $nestedRelations = method_exists($embedded, 'getMongoRelation') ? $embedded->getMongoRelation() : [];
+        if (! is_array($nestedRelations) || $nestedRelations === []) {
+            return;
+        }
+
+        foreach (array_keys(array_values($documents)) as $i) {
+            $counter = SyncHelper::getCounterForRelationships($method, $isEO, ! $isEO, $i);
+            foreach ($nestedRelations as $nested => $nestedRelation) {
+                $key = $method.'-'.SyncHelper::toString($nested).$counter;
+                $skippable = $this->getHasPartialRequest() && ! SyncHelper::hasTarget($nestedRelation);
+                if (! $request->has($key) && ! $skippable) {
+                    throw new InvalidRequestException("Error - '{$key}' attribute not found in the request.");
+                }
+            }
+        }
+    }
+
+    /**
+     * Whether a relationship the request omits, and that has no target, is left as stored.
+     */
+    public function keepsMissingRelationship(bool $hasTarget): bool
+    {
+        if ($this->getHasPartialRequest()) {
+            return ! $hasTarget;
+        }
+
+        return ! $hasTarget && $this->keepsMissingRelationships();
     }
 
     public function setHasPartialRequest(): void
