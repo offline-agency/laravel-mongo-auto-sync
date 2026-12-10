@@ -2,6 +2,8 @@
 
 Status: **DESIGN_DELIVERED_PENDING_APPROVAL** (BLOCKED_DESIGN_APPROVAL for the implementation). It introduces a storage contract (new fields in source and target documents), so per the program rules it is reviewed before code changes.
 
+Referenced children already use the same field and rule (`MDModel::SYNC_REVISION`, incremented atomically by every package write, `1` on insert) for optimistic concurrency, see [referenced-relationships.md](../referenced-relationships.md#revisions-no-lost-update-on-the-same-child); this design extends it to sources and their projections.
+
 ## 1. Contract
 
 After the relevant jobs and retries have completed and the source has stopped changing, every target reflects the **latest accepted** state of the source: an older write never overwrites a newer projection, and a removed reference is never resurrected. Not promised: exactly-once execution, instantaneous consistency, protection for writes made outside the package (raw/bulk writes, see F18/F22).
