@@ -141,8 +141,8 @@ final class SyncTargetJob implements ShouldQueueAfterCommit
             return;
         }
 
-        $targets = SyncContext::targetModel($this->sourceClass, $sourceConnection, $modelTarget)->newQuery()
-            ->whereIn('id', [...$upsertIds, ...$removeIds])
+        // the targets by their ids with both stored forms, as the synchronous path finds them
+        $targets = SyncHelper::whereIdIn(SyncContext::targetModel($this->sourceClass, $sourceConnection, $modelTarget)->newQuery(), [...$upsertIds, ...$removeIds])
             ->get()
             ->keyBy(fn (MDModel $target) => SyncHelper::idKey(SyncHelper::storedKey($target)));
 

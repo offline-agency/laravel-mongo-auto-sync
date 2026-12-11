@@ -2,6 +2,7 @@
 
 namespace OfflineAgency\MongoAutoSync\Helpers;
 
+use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Config;
@@ -418,6 +419,40 @@ class SyncHelper
     public static function idKeysFor(mixed $type): array
     {
         return self::is_HM($type) || self::is_HO($type) ? ['id', '_id'] : ['ref_id'];
+    }
+
+    /**
+     * Restrict $query to the documents whose _id is one of $ids, in either stored form (idVariantsOf()). The filter
+     * is added as laravel-mongodb's whereRaw() adds one (Illuminate's signature of whereRaw() takes an SQL string).
+     *
+     * @template TBuilder of EloquentBuilder<*>
+     *
+     * @param  TBuilder  $query
+     * @param  iterable<mixed>  $ids
+     * @return TBuilder
+     */
+    public static function whereIdIn(EloquentBuilder $query, iterable $ids): EloquentBuilder
+    {
+        $query->getQuery()->wheres[] = ['type' => 'raw', 'sql' => ['_id' => ['$in' => self::idVariantsOf($ids)]], 'boolean' => 'and'];
+
+        return $query;
+    }
+
+    /**
+     * idVariants() of every id, for an `_id $in` filter: whereIn('id', ...) casts a hexadecimal string to an
+     * ObjectId and misses a document whose _id is stored as that string.
+     *
+     * @param  iterable<mixed>  $ids
+     * @return list<int|string|ObjectId>
+     */
+    public static function idVariantsOf(iterable $ids): array
+    {
+        $variants = [];
+        foreach ($ids as $id) {
+            array_push($variants, ...self::idVariants($id));
+        }
+
+        return $variants;
     }
 
     /**

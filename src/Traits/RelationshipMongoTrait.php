@@ -322,7 +322,8 @@ trait RelationshipMongoTrait
 
         /** @var MDModel $modelInstance */
         $modelInstance = SyncContext::targetModel(static::class, SyncContext::connectionName($this), $modelTarget);
-        $targets = $modelInstance->newQuery()->whereIn('id', $targetIds)->get();
+        // both stored forms of each id, as the store finds a target (getModelTobeSync())
+        $targets = SyncHelper::whereIdIn($modelInstance->newQuery(), $targetIds)->get();
 
         foreach ($targets as $target) {
             /** @var MDModel $target */
