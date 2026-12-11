@@ -3,7 +3,7 @@
 namespace OfflineAgency\MongoAutoSync\Jobs;
 
 use Illuminate\Bus\Queueable;
-use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Contracts\Queue\ShouldQueueAfterCommit;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Foundation\Bus\PendingDispatch;
 use Illuminate\Http\Request;
@@ -19,9 +19,17 @@ use OfflineAgency\MongoAutoSync\Observers\MongoAutoSyncObserver;
  * Keeps the mini model of a source document in sync on the target documents of one relation.
  *
  * The payload carries ids only (no SerializesModels): the source is reloaded when the job runs, so the job
- * reflects the latest stored state and can run more than once, or out of order, with the same result.
+ * reflects the latest stored state and can run more than once with the same result. Two jobs of the same source
+ * running at the same time can still leave the older mini model on a target, and the target_additional_data a
+ * job carries is the one of its own request (see "Known issues" in CHANGELOG.md).
+ *
+ * Dispatched inside a database transaction, the job is queued when the transaction commits and dropped when it
+ * rolls back (ShouldQueueAfterCommit). laravel-mongodb does not report a transaction() whose callback failed to
+ * Laravel: a job registered in it runs at the next commit on the connection. The 'transaction' option of
+ * storeWithSync() / updateWithSync() rolls such a transaction back itself; in a transaction of the caller the
+ * job runs, and as it reloads the stored source it leaves the targets as the rolled-back write found them.
  */
-final class SyncTargetJob implements ShouldQueue
+final class SyncTargetJob implements ShouldQueueAfterCommit
 {
     use Dispatchable, InteractsWithQueue, Queueable;
 

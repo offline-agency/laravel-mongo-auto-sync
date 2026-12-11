@@ -20,6 +20,7 @@ use OfflineAgency\MongoAutoSync\Jobs\SyncTargetJob;
 use OfflineAgency\MongoAutoSync\Observers\MongoAutoSyncObserver;
 use OfflineAgency\MongoAutoSync\Relationships\ReferencedWritePlanner;
 use stdClass;
+use Throwable;
 
 trait MainMongoTrait
 {
@@ -328,13 +329,21 @@ trait MainMongoTrait
             $operation();
         } else {
             $state = [$this->exists, $this->wasRecentlyCreated, $this->getAttributes(), $this->getOriginal(), $this->getChanges()];
-            $connection->transaction(function () use ($operation, $state) {
-                [$this->exists, $this->wasRecentlyCreated, $attributes, $original, $changes] = $state;
-                $this->setRawAttributes($original, true);
-                $this->setRawAttributes($attributes);
-                $this->changes = $changes;
-                $operation();
-            }, 3);
+            try {
+                $connection->transaction(function () use ($operation, $state) {
+                    [$this->exists, $this->wasRecentlyCreated, $attributes, $original, $changes] = $state;
+                    $this->setRawAttributes($original, true);
+                    $this->setRawAttributes($attributes);
+                    $this->changes = $changes;
+                    $operation();
+                }, 3);
+            } catch (Throwable $e) {
+                // laravel-mongodb does not report the failed transaction to Laravel: its after-commit callbacks
+                // (the queued SyncTargetJobs) would run at the next commit and its level would stay at 1
+                $connection->rollBack();
+
+                throw $e;
+            }
         }
     }
 
