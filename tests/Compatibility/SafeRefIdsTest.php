@@ -16,7 +16,7 @@ test('empty and null payloads hold no document and are accepted', function (mixe
 
 test('a payload that is not valid JSON is rejected instead of being read as empty', function () {
     expect(fn () => SyncHelper::assertSafeRefIds('navigation', 'not json'))
-        ->toThrow(InvalidRequestException::class, "Invalid JSON in relationship 'navigation': Syntax error.");
+        ->toThrow(InvalidRequestException::class, "Invalid JSON in relationship 'navigation': Syntax error"); // PHP 8.6 appends the location to json_decode's message
 });
 
 test('documents of a JSON list or object with plain ids are accepted', function (string $payload) {

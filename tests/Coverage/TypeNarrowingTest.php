@@ -99,7 +99,7 @@ it('rejects relationship payloads that hold no documents', function (string $pay
     'list of scalars' => ['["a"]', "Invalid payload for relationship 'category': expected a JSON object or null for each document, got string."],
     'zero' => ['0', "Invalid payload for relationship 'category': expected a JSON list or object, got int."],
     'false' => ['false', "Invalid payload for relationship 'category': expected a JSON list or object, got bool."],
-    'not JSON' => ['not json', "Invalid JSON in relationship 'category': Syntax error."],
+    'not JSON' => ['not json', "Invalid JSON in relationship 'category': Syntax error"], // PHP 8.6 appends the location
 ]);
 
 /**
