@@ -2,7 +2,7 @@
 
 namespace OfflineAgency\MongoAutoSync\Http\Models;
 
-use Jenssegers\Mongodb\Eloquent\Model as Eloquent;
+use OfflineAgency\MongoAutoSync\Eloquent\Model as Eloquent;
 use OfflineAgency\MongoAutoSync\Traits\Helper;
 use OfflineAgency\MongoAutoSync\Traits\MainMongoTrait;
 use OfflineAgency\MongoAutoSync\Traits\ModelAdditionalMethod;
@@ -11,9 +11,19 @@ use OfflineAgency\MongoAutoSync\Traits\RelationshipMongoTrait;
 
 class MDModel extends Eloquent
 {
-    use MainMongoTrait, ModelAdditionalMethod, Helper, PlainMongoTrait, RelationshipMongoTrait;
+    use Helper, MainMongoTrait, ModelAdditionalMethod, PlainMongoTrait, RelationshipMongoTrait;
+
+    /**
+     * Revision of a document written through a constrained write (a referenced child written by its parent):
+     * incremented atomically by every such write, so a write that matches the document always modifies it.
+     */
+    public const SYNC_REVISION = '_sync_revision';
 
     protected $connection = 'mongodb';
+
+    /**
+     * @var array<int, string>
+     */
     protected $dates = [
         'deleted_at',
         'created_at',
@@ -33,7 +43,7 @@ class MDModel extends Eloquent
      */
     public function getCollection()
     {
-        return $this->collection;
+        return $this->getTable();
     }
 
     /**
