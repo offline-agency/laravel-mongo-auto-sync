@@ -100,10 +100,10 @@ trait RelationshipMongoTrait
                     if ($hasTarget) {
                         $this->deleteTargetObj($method, $modelTarget, $methodOnTarget, $is_EO, $is_EO_target, $is_EM_target);
                     }
-                    // Delete EmbedsMany or EmbedsOne on current object
+                    // the stored list is replaced by the one built below and saved once (the items were checked before
+                    // anything was written): no intermediate save of an empty list
                     if ($is_EM) {
                         $this->$method = [];
-                        $this->save();
                     }
                 }
 
