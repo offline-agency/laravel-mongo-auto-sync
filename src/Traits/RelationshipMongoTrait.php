@@ -461,7 +461,8 @@ trait RelationshipMongoTrait
     private static function writeOwnedChild(string $method, EloquentBuilder $owner, MDModel $child, callable $write, bool $skipWhenGone, ?ReferencedConflictException $conflict = null): void
     {
         try {
-            if (! (clone $owner)->whereKey($child->getKey())->exists()) {
+            // the key with its stored type: whereKey() casts an integer _id to a string and misses it
+            if (! SyncHelper::whereIdIn(clone $owner, [SyncHelper::storedKey($child)])->exists()) {
                 throw new ConstrainedWriteMissedException('The child no longer belongs to the relation.');
             }
             $child->withWriteConstraint($owner, $write);

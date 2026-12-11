@@ -44,9 +44,10 @@ final class ReferencedWritePlanner
         if ($isHasOne && count($children) > 1) {
             throw new ReferencedConflictException("Relationship '{$method}' holds more than one document for this parent: resolve the duplicates before writing it.");
         }
+        // by the id with its stored type: the integer 7 and the string "7" are two children
         $childrenById = [];
         foreach ($children as $child) {
-            $childrenById[SyncHelper::toString($child->getKey())] = $child;
+            $childrenById[SyncHelper::idKey(SyncHelper::storedKey($child))] = $child;
         }
 
         $writable = self::writableFields(new $childClass, $foreignKey);
@@ -71,10 +72,12 @@ final class ReferencedWritePlanner
                 }
             }
 
-            if (isset($retained[$id]) || isset($createdIds[$id])) {
+            $stored = $id === null ? null : self::storedChild($method, $childrenById, $id);
+            $storedId = $stored === null ? null : SyncHelper::idKey(SyncHelper::storedKey($stored));
+            if (($storedId !== null && isset($retained[$storedId])) || isset($createdIds[$id])) {
                 throw new InvalidRequestException("Duplicate referenced document in relationship '{$method}'.");
             }
-            if ($id === null || ($clientIds && ! isset($childrenById[$id]))) {
+            if ($id === null || ($clientIds && $stored === null)) {
                 // the child's own full-request contract, checked before anything is written
                 SyncContext::targetModel($parent::class, SyncContext::connectionName($parent), $childClass)->assertFullRequestIsValid(new Request($attributes));
                 if ($id !== null) {
@@ -86,16 +89,16 @@ final class ReferencedWritePlanner
                 continue;
             }
             // the same message for an unknown id and for another parent's child: no existence oracle
-            $child = $childrenById[$id] ?? throw new InvalidRequestException("Referenced document not found in relationship '{$method}'.");
+            $child = $stored ?? throw new InvalidRequestException("Referenced document not found in relationship '{$method}'.");
             if ($revision !== null && self::storedRevision($child) !== $revision) {
                 throw ReferencedConflictException::changedByAnotherRequest($method);
             }
             $child->assertFullRequestIsValid(new Request($attributes));
-            $retained[$id] = true;
+            $retained[(string) $storedId] = true;
             $updates[] = ['child' => $child, 'attributes' => $attributes, 'revision' => $revision];
         }
 
-        $deletes = array_values(array_filter($children, fn (MDModel $child) => ! isset($retained[SyncHelper::toString($child->getKey())])));
+        $deletes = array_values(array_filter($children, fn (MDModel $child) => ! isset($retained[SyncHelper::idKey(SyncHelper::storedKey($child))])));
 
         return new ReferencedWritePlan($method, $childClass, SyncContext::connectionName($childModel), $foreignKey, $localKey, $creates, $updates, $deletes, $owner);
     }
@@ -269,6 +272,25 @@ final class ReferencedWritePlanner
         $revision = $child->getAttribute(MDModel::SYNC_REVISION);
 
         return is_int($revision) ? $revision : 0;
+    }
+
+    /**
+     * The stored child a payload id names. Ids are sent as strings: "7" names the child stored with the string
+     * "7" or with the integer 7, and is rejected when both exist.
+     *
+     * @param  array<string, MDModel>  $childrenById  by SyncHelper::idKey() of their stored id
+     *
+     * @throws InvalidRequestException
+     */
+    private static function storedChild(string $method, array $childrenById, string $id): ?MDModel
+    {
+        $asString = $childrenById[SyncHelper::idKey($id)] ?? null;
+        $asInteger = preg_match('/^-?[1-9][0-9]*$|^0$/', $id) === 1 ? ($childrenById[SyncHelper::idKey((int) $id)] ?? null) : null;
+        if ($asString !== null && $asInteger !== null) {
+            throw new InvalidRequestException("Ambiguous id in relationship '{$method}': it matches an integer id and a string id.");
+        }
+
+        return $asString ?? $asInteger;
     }
 
     /**
