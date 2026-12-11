@@ -128,7 +128,11 @@ Referenced children are identified only among the children the parent holds thro
 - extra conditions written in the relation method (`->where(...)`) now apply: a child they exclude is no longer updated or deleted through the payload;
 - a `HasOne` that already holds several stored documents is rejected with `ReferencedConflictException` until the duplicates are resolved;
 - a child whose own full request is incomplete is rejected before the parent is written (it used to fail after);
-- a child that changes owner while the request is written is not overwritten (`ReferencedConflictException`) nor deleted.
+- a child that changes owner while the request is written is not overwritten (`ReferencedConflictException`) nor deleted, and no `updated` / `deleted` event fires for it;
+- children get a `_sync_revision` field (1 on creation, incremented by every package write). Existing children have none until their next write through the parent; no migration is needed. A payload may send it back to make the write conditional (optimistic concurrency); the field is never set from a payload, so do not declare it as an item;
+- `'clientIds' => true` (opt-in) lets new children carry an id chosen by the client, for idempotent retries.
+
+`storeWithSync()`, `updateWithSync()` and `destroyWithSync()` accept `['transaction' => true]` (`destroyWithSync()` gains a second, optional `$options` argument): the call runs in one MongoDB transaction and needs a replica set or a sharded cluster.
 
 `destroyWithSync()` deletes referenced children according to the new `onParentDelete` option (`'delete'` / `'retain'`); without it the pre-release behaviour is kept (deleted only for relationships with a target). See [docs/referenced-relationships.md](docs/referenced-relationships.md).
 
