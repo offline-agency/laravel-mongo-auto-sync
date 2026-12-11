@@ -4,7 +4,7 @@ Status: **DESIGN_DELIVERED_PENDING_APPROVAL**. No table, collection, daemon or s
 
 ## 1. Failure window today
 
-Background sync dispatches `SyncTargetJob` from the model observer (coalesced per operation, F08) **after** the source write returned. If the process dies between the source write and the queue push, or the queue is unavailable at that moment, the target update is lost: nothing records that it was owed. Inside `DB::transaction()` a queue that is not part of the transaction only waits for the commit with `after_commit => true`, and laravel-mongodb 5.11 can run deferred callbacks of a rolled-back transaction at the next commit (reproduced, see UPGRADE).
+Background sync dispatches `SyncTargetJob` from the model observer (coalesced per operation, F08) **after** the source write returned. If the process dies between the source write and the queue push, or the queue is unavailable at that moment, the target update is lost: nothing records that it was owed. Inside a transaction the job is queued at the commit (`ShouldQueueAfterCommit`); laravel-mongodb does not report a failed `transaction()` to Laravel, so the job of a failed transaction of the caller runs at the next commit (the `transaction` option rolls its own back, see UPGRADE).
 
 Recovery today: `mongo-sync:analyse --fix` (presence checks) or `mongo-sync:sync-collection`. Neither is a delivery guarantee.
 

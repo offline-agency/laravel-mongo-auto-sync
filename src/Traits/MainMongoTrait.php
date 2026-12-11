@@ -2,6 +2,8 @@
 
 namespace OfflineAgency\MongoAutoSync\Traits;
 
+use DateTime;
+use Exception;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
@@ -18,6 +20,7 @@ use OfflineAgency\MongoAutoSync\Jobs\SyncTargetJob;
 use OfflineAgency\MongoAutoSync\Observers\MongoAutoSyncObserver;
 use OfflineAgency\MongoAutoSync\Relationships\ReferencedWritePlanner;
 use stdClass;
+use Throwable;
 
 trait MainMongoTrait
 {
@@ -326,13 +329,21 @@ trait MainMongoTrait
             $operation();
         } else {
             $state = [$this->exists, $this->wasRecentlyCreated, $this->getAttributes(), $this->getOriginal(), $this->getChanges()];
-            $connection->transaction(function () use ($operation, $state) {
-                [$this->exists, $this->wasRecentlyCreated, $attributes, $original, $changes] = $state;
-                $this->setRawAttributes($original, true);
-                $this->setRawAttributes($attributes);
-                $this->changes = $changes;
-                $operation();
-            }, 3);
+            try {
+                $connection->transaction(function () use ($operation, $state) {
+                    [$this->exists, $this->wasRecentlyCreated, $attributes, $original, $changes] = $state;
+                    $this->setRawAttributes($original, true);
+                    $this->setRawAttributes($attributes);
+                    $this->changes = $changes;
+                    $operation();
+                }, 3);
+            } catch (Throwable $e) {
+                // laravel-mongodb does not report the failed transaction to Laravel: its after-commit callbacks
+                // (the queued SyncTargetJobs) would run at the next commit and its level would stay at 1
+                $connection->rollBack();
+
+                throw $e;
+            }
         }
     }
 
@@ -374,6 +385,10 @@ trait MainMongoTrait
     {
         foreach ($this->getMongoRelation() as $method => $relation) {
             $method = (string) $method;
+            $type = SyncHelper::toString($relation['type'] ?? null);
+            if (SyncHelper::is_HM($type) || SyncHelper::is_HO($type)) {
+                ReferencedWritePlanner::assertStableLocalKey($this, $method, $relation, $this->nextLocalKeyValue($request, $relation));
+            }
             if (! $request->has($method)) {
                 if (! $partial && ! $this->keepsMissingRelationshipsByConfig()) {
                     throw new InvalidRequestException("Missing relationship '{$method}' in the request.");
@@ -384,13 +399,32 @@ trait MainMongoTrait
             $value = $request->input($method);
             SyncHelper::assertSafeRefIds($method, $value, SyncHelper::idKeysFor($relation['type'] ?? null));
             $documents = $value === null ? [] : SyncHelper::payloadDocuments($method, $value);
-            $type = SyncHelper::toString($relation['type'] ?? null);
             $this->validateEmbeddedRelationshipKeys($request, $method, $relation, $documents);
             if (SyncHelper::is_HM($type) || SyncHelper::is_HO($type)) {
                 // reads only: ownership, writable fields, ids and cardinality are checked before anything is written
                 ReferencedWritePlanner::plan($this, $method, $relation, $documents);
             }
         }
+    }
+
+    /**
+     * The value the local key of a referenced relationship will hold after storeEditAllItems(): the request value
+     * when the request writes that item, otherwise the stored one.
+     *
+     * @param  array<string, mixed>  $relation
+     */
+    private function nextLocalKeyValue(Request $request, array $relation): mixed
+    {
+        $localKey = $relation['localKey'] ?? null;
+        if (! is_string($localKey)) {
+            return null;
+        }
+        $item = $this->getItems()[$localKey] ?? null;
+        if ($item !== null && $request->has($localKey) && SyncHelper::isFillable($item, $this->exists ? 'update' : 'add')) {
+            return $request->input($localKey);
+        }
+
+        return $this->getAttribute($localKey);
     }
 
     /**
@@ -574,12 +608,12 @@ trait MainMongoTrait
     }
 
     /**
-     * The relationships of the embedded documents a request sends are read from their own keys
-     * (`<method>-<nested method>[-<index>]`): a missing one is reported before anything is written, as the
-     * embedded list is emptied before its documents are rebuilt.
+     * The embedded documents a request sends, checked before anything is written: their fields (see
+     * validateEmbeddedItems()) and the relationships of each document, read from their own keys
+     * (`<method>-<nested method>[-<index>]`), recursively.
      *
      * @param  array<string, mixed>  $relation
-     * @param  array<int|string, mixed>  $documents
+     * @param  list<object|null>  $documents
      *
      * @throws InvalidRequestException
      */
@@ -588,22 +622,59 @@ trait MainMongoTrait
         $type = SyncHelper::toString($relation['type'] ?? null);
         $model = $relation['model'] ?? null;
         $isEO = SyncHelper::is_EO($type);
-        if ((! $isEO && ! SyncHelper::is_EM($type)) || ! is_string($model) || ! class_exists($model)) {
+        if ((! $isEO && ! SyncHelper::is_EM($type)) || ! is_string($model) || ! is_a($model, MDModel::class, true)) {
             return;
         }
         $embedded = new $model;
-        $nestedRelations = method_exists($embedded, 'getMongoRelation') ? $embedded->getMongoRelation() : [];
-        if (! is_array($nestedRelations) || $nestedRelations === []) {
-            return;
-        }
+        $this->validateEmbeddedItems($embedded, $method, $documents);
+        $nestedRelations = $embedded->getMongoRelation();
 
         foreach (array_keys(array_values($documents)) as $i) {
             $counter = SyncHelper::getCounterForRelationships($method, $isEO, ! $isEO, $i);
             foreach ($nestedRelations as $nested => $nestedRelation) {
-                $key = $method.'-'.SyncHelper::toString($nested).$counter;
-                $skippable = $this->getHasPartialRequest() && ! SyncHelper::hasTarget($nestedRelation);
-                if (! $request->has($key) && ! $skippable) {
+                $nested = SyncHelper::toString($nested);
+                $key = $method.'-'.$nested.$counter;
+                // an embedded document is rebuilt from the request, in partial requests too: processing it without
+                // the key throws, after the source is written, so the key is required here
+                if (! $request->has($key)) {
                     throw new InvalidRequestException("Error - '{$key}' attribute not found in the request.");
+                }
+                // the documents of a nested relationship are checked like the top-level ones
+                $value = $request->input($key);
+                SyncHelper::assertSafeRefIds($key, $value);
+                $this->validateEmbeddedRelationshipKeys($request, $nested, $nestedRelation, $value === null ? [] : SyncHelper::payloadDocuments($key, $value));
+            }
+        }
+    }
+
+    /**
+     * The checks processEmbedOnCurrentCollection() makes on each embedded document, made before anything is
+     * written: an update used to clear and save the stored list (and remove the source from its targets) before
+     * a missing field or a date that does not parse was found.
+     *
+     * @param  list<object|null>  $documents
+     *
+     * @throws InvalidConfigurationException
+     * @throws InvalidRequestException
+     */
+    private function validateEmbeddedItems(MDModel $embedded, string $method, array $documents): void
+    {
+        $items = $embedded->getItems();
+        foreach ($documents as $document) {
+            if ($document === null) {
+                continue;
+            }
+            foreach ($items as $key => $item) {
+                $key = SyncHelper::toString($key);
+                $this->checkPropertyExistence($document, $key, $method, $embedded::class);
+                $value = $document->$key;
+                if ($key === 'updated_at' || $key === 'created_at' || ! SyncHelper::isMD($item) || $value === '' || $value === null) {
+                    continue;
+                }
+                try {
+                    new DateTime(SyncHelper::toString($value));
+                } catch (Exception) {
+                    throw new InvalidRequestException("Invalid date for '{$key}' in relationship '{$method}': expected a date string.");
                 }
             }
         }

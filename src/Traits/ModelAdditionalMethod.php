@@ -273,8 +273,17 @@ trait ModelAdditionalMethod
             return $db_value;
         }
 
-        return Arr::has($target_additional_data, $mini_model_path.'.'.$key) ? Arr::get($target_additional_data, $mini_model_path.'.'.$key) : // Search on target_additional_data [] 4th parameter of updateWithSync() / storeWithSync()
-            ($request->has($key) ? $request->input($key) : $db_value); // Search on Main Request 1st parameter of updateWithSync() / storeWithSync() or directly on database
+        if (Arr::has($target_additional_data, $mini_model_path.'.'.$key)) {
+            // target_additional_data, the 4th parameter of storeWithSync() / updateWithSync()
+            return Arr::get($target_additional_data, $mini_model_path.'.'.$key);
+        }
+
+        // a request value the source did not store (a field that is not editable on update) is not copied: the
+        // target gets what the source holds, as with background sync
+        $item = $this->getItems()[$key] ?? null;
+        $requestWrites = $item === null || SyncHelper::isFillable($item, $this->storesNewDocument ? 'add' : 'update');
+
+        return $request->has($key) && $requestWrites ? $request->input($key) : $db_value;
         // TODO: Add default value from Item Model
     }
 

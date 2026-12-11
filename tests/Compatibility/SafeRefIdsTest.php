@@ -3,16 +3,21 @@
 use OfflineAgency\MongoAutoSync\Exceptions\InvalidRequestException;
 use OfflineAgency\MongoAutoSync\Helpers\SyncHelper;
 
-test('strings that are not a JSON list or object are left to the relationship parser', function (mixed $value) {
+test('empty and null payloads hold no document and are accepted', function (mixed $value) {
     SyncHelper::assertSafeRefIds('navigation', $value);
 
     expect(true)->toBeTrue();
 })->with([
-    'not JSON' => ['not json'],
     'empty string' => [''],
+    'blank string' => ['  '],
     'JSON null' => ['null'],
     'null' => [null],
 ]);
+
+test('a payload that is not valid JSON is rejected instead of being read as empty', function () {
+    expect(fn () => SyncHelper::assertSafeRefIds('navigation', 'not json'))
+        ->toThrow(InvalidRequestException::class, "Invalid JSON in relationship 'navigation': Syntax error.");
+});
 
 test('documents of a JSON list or object with plain ids are accepted', function (string $payload) {
     SyncHelper::assertSafeRefIds('navigation', $payload);

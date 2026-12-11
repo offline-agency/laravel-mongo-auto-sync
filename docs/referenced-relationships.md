@@ -100,6 +100,7 @@ A child can change owner between the plan and the write (another request re-pare
 | a child to **update** changed owner | `ReferencedConflictException`; that child is not written and no `updated` event fires. Children written before it in the same request stay written, unless the call runs in a transaction (see below). |
 | a child to **delete** (left out of the payload) changed owner | skipped: it is no longer this parent's child; no `deleted` / `trashed` event fires |
 | `destroyWithSync()` with `onParentDelete = delete` | deletes the children owned when it runs, read again through the relation (never a cached relation); one taken over meanwhile is skipped |
+| a child to delete changes owner while its own lifecycle runs | a child is deleted with its own `destroyWithSync()`: its referenced children and its target copies are removed first, then its own constrained delete is skipped. The child keeps its document but loses them. |
 
 `updating` / `deleting` / `saving` still fire before the query runs: they announce a write, they do not confirm it.
 
@@ -165,7 +166,7 @@ With `'transaction' => true` (default `false`) the call runs in one MongoDB tran
 - A transient transaction error (`TransientTransactionError`, for example a write conflict) retries the whole call, up to 3 attempts, each from the state the model had before the first one.
 - Transactions need a **replica set or a sharded cluster**. On a standalone server the server's error is thrown and nothing is written: there is no silent fallback to non-atomic writes.
 - Writes to other connections (a target stored in another database) are not part of the transaction.
-- Queued `SyncTargetJob`s dispatched inside the transaction wait for the commit only when the queue connection has `after_commit => true` (see UPGRADE-4.0.md).
+- Queued `SyncTargetJob`s dispatched inside the transaction are queued at the commit and dropped on rollback (`ShouldQueueAfterCommit`). A failed transaction of the option is rolled back by the package; in a failed `transaction()` of your own, laravel-mongodb lets the job run at the next commit, where it only finds the stored state (see UPGRADE-4.0.md).
 
 ## Lifecycle on `destroyWithSync()`
 
@@ -176,6 +177,13 @@ With `'transaction' => true` (default `false`) the call runs in one MongoDB tran
 | `'delete'` | deleted (only the parent's own children) | retained |
 
 Any other value throws `InvalidConfigurationException` before anything is deleted. There is no implicit cascade: set `'delete'` explicitly.
+
+A child is deleted with its own `destroyWithSync()` (also when the payload leaves it out): its referenced children follow their own `onParentDelete`, and its copies on targets are removed, on the synchronous and the background path.
+
+## Ids and local keys
+
+- Payload ids are strings. `"7"` names the child stored with the string `"7"` or with the integer `7` (imported data); when the parent owns both, the id is ambiguous and rejected (`InvalidRequestException`). Ids keep their BSON type everywhere else: `7` and `"7"` are two children.
+- A custom `localKey` cannot change once the parent is stored, and a new parent cannot take a value another parent, or existing children, already use (`InvalidRequestException`, before anything is written): either would move the relationship to other documents.
 
 ## Supported subset
 

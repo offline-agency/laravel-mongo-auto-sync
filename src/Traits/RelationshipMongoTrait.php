@@ -100,10 +100,10 @@ trait RelationshipMongoTrait
                     if ($hasTarget) {
                         $this->deleteTargetObj($method, $modelTarget, $methodOnTarget, $is_EO, $is_EO_target, $is_EM_target);
                     }
-                    // Delete EmbedsMany or EmbedsOne on current object
+                    // the stored list is replaced by the one built below and saved once (the items were checked before
+                    // anything was written): no intermediate save of an empty list
                     if ($is_EM) {
                         $this->$method = [];
-                        $this->save();
                     }
                 }
 
@@ -322,7 +322,8 @@ trait RelationshipMongoTrait
 
         /** @var MDModel $modelInstance */
         $modelInstance = SyncContext::targetModel(static::class, SyncContext::connectionName($this), $modelTarget);
-        $targets = $modelInstance->newQuery()->whereIn('id', $targetIds)->get();
+        // both stored forms of each id, as the store finds a target (getModelTobeSync())
+        $targets = SyncHelper::whereIdIn($modelInstance->newQuery(), $targetIds)->get();
 
         foreach ($targets as $target) {
             /** @var MDModel $target */
@@ -360,7 +361,7 @@ trait RelationshipMongoTrait
         if ($owner !== null) {
             foreach ($applyDeletes ? $plan->deletes : [] as $child) {
                 // a child that left the parent meanwhile is no longer this parent's to delete
-                self::writeOwnedChild($plan->method, $owner, $child, fn (MDModel $child) => $child->delete(), skipWhenGone: true);
+                self::writeOwnedChild($plan->method, $owner, $child, self::destroyChild(...), skipWhenGone: true);
             }
             foreach ($plan->updates as $update) {
                 $revision = $update['revision'];
@@ -426,8 +427,22 @@ trait RelationshipMongoTrait
             return;
         }
         foreach ($plan->deletes as $child) {
-            self::writeOwnedChild($method, $plan->owner, $child, fn (MDModel $child) => $child->delete(), skipWhenGone: true);
+            self::writeOwnedChild($method, $plan->owner, $child, self::destroyChild(...), skipWhenGone: true);
         }
+    }
+
+    /**
+     * Delete a referenced child through its own destroyWithSync(), so its referenced children (onParentDelete)
+     * and its copies on target collections go with it. Run inside writeOwnedChild(): the child's own delete
+     * carries the ownership filter; what destroyWithSync() deletes before it (grandchildren, target copies) does
+     * not, so a child re-parented in that window keeps its document but loses them (see
+     * docs/referenced-relationships.md).
+     *
+     * @throws MongoAutoSyncException
+     */
+    private static function destroyChild(MDModel $child): void
+    {
+        $child->destroyWithSync();
     }
 
     /**
@@ -446,7 +461,8 @@ trait RelationshipMongoTrait
     private static function writeOwnedChild(string $method, EloquentBuilder $owner, MDModel $child, callable $write, bool $skipWhenGone, ?ReferencedConflictException $conflict = null): void
     {
         try {
-            if (! (clone $owner)->whereKey($child->getKey())->exists()) {
+            // the key with its stored type: whereKey() casts an integer _id to a string and misses it
+            if (! SyncHelper::whereIdIn(clone $owner, [SyncHelper::storedKey($child)])->exists()) {
                 throw new ConstrainedWriteMissedException('The child no longer belongs to the relation.');
             }
             $child->withWriteConstraint($owner, $write);
