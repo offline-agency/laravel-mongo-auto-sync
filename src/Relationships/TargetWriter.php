@@ -179,12 +179,7 @@ final class TargetWriter
                 return $matched;
             }
 
-            $kept = ['$filter' => [
-                'input' => ['$ifNull' => ['$'.$method, []]],
-                'as' => 'copy',
-                'cond' => ['$not' => [self::isRefIdOf('$$copy.ref_id', $refIds)]],
-            ]];
-            $set = [$method => ['$concatArrays' => [$kept, [['$literal' => $copy]]]]];
+            $set = [$method => self::replaceInPlace('$'.$method, $refIds, $copy)];
             foreach ($touch as $column => $value) {
                 $set[$column] = ['$literal' => $value];
             }
@@ -339,6 +334,49 @@ final class TargetWriter
         }
 
         return $matched;
+    }
+
+    /**
+     * The aggregation expression of an EmbedsMany list with the copy of a source written once: in place of the first
+     * copy of that source (the position the user gave it is kept), without the copies of the same source that follow
+     * it, or appended when the list holds none. O(n) on the list: a slice before the first copy, the copy, and the
+     * rest without the source.
+     *
+     * @param  list<int|string|ObjectId>  $refIds
+     * @param  array<string, mixed>  $copy
+     * @return array<string, mixed>
+     */
+    private static function replaceInPlace(string $list, array $refIds, array $copy): array
+    {
+        $notMine = fn (string $variable) => ['$not' => [self::isRefIdOf('$$'.$variable.'.ref_id', $refIds)]];
+
+        return ['$let' => [
+            'vars' => ['list' => ['$ifNull' => [$list, []]]],
+            'in' => ['$let' => [
+                'vars' => [
+                    'at' => ['$indexOfArray' => [['$map' => ['input' => '$$list', 'as' => 'copy', 'in' => self::isRefIdOf('$$copy.ref_id', $refIds)]], true]],
+                    'size' => ['$size' => '$$list'],
+                ],
+                'in' => ['$cond' => [
+                    ['$eq' => ['$$at', -1]],
+                    ['$concatArrays' => ['$$list', [['$literal' => $copy]]]],
+                    ['$concatArrays' => [
+                        // $slice needs a positive count: the empty parts are written as []
+                        ['$cond' => [['$gt' => ['$$at', 0]], ['$slice' => ['$$list', '$$at']], []]],
+                        [['$literal' => $copy]],
+                        ['$filter' => [
+                            'input' => ['$cond' => [
+                                ['$lt' => [['$add' => ['$$at', 1]], '$$size']],
+                                ['$slice' => ['$$list', ['$add' => ['$$at', 1]], ['$subtract' => ['$$size', ['$add' => ['$$at', 1]]]]]],
+                                [],
+                            ]],
+                            'as' => 'rest',
+                            'cond' => $notMine('rest'),
+                        ]],
+                    ]],
+                ]],
+            ]],
+        ]];
     }
 
     /**
