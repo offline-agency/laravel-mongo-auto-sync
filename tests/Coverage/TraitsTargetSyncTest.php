@@ -147,3 +147,30 @@ test('a stale removal job keeps the source on a target it still references', fun
     $entries = collect(Navigation::find($navigation->id)->sub_items)->filter(fn ($mini) => SyncHelper::sameId($mini->ref_id, $subItem->id));
     expect($entries)->toHaveCount(1);
 });
+
+test('deleteTargetObj removes the copies of the source from the EmbedsMany targets it references', function () {
+    $navigation = $this->createNavigation();
+    $subItem = $this->createSubItems(['navigation' => $this->getMiniNavigation($navigation->id)]);
+    $other = $this->createSubItems(['navigation' => $this->getMiniNavigation($navigation->id)]);
+    $navigation = Navigation::find($navigation->id);
+    $subItem = SubItem::find($subItem->id);
+
+    // the EmbedsMany 'sub_items' of the navigation (typeOnTarget EmbedsMany of the sub item's 'navigation')
+    $subItem->deleteTargetObj('navigation', Navigation::class, 'sub_items', true, false, true);
+    expect(traitsNavigationSubItemRefIds($navigation->id))->toBe([(string) $other->id]);
+
+    // background sync: nothing is written synchronously
+    config()->set('laravel-mongo-auto-sync.use_background_sync', true);
+    $other = SubItem::find($other->id);
+    $other->deleteTargetObj('navigation', Navigation::class, 'sub_items', true, false, true);
+    expect(traitsNavigationSubItemRefIds($navigation->id))->toBe([(string) $other->id]);
+});
+
+test('batchHandleSubTarget leaves an EmbedsOne target as is on the synchronous path', function () {
+    $navigation = $this->createNavigation();
+    $subItem = $this->createSubItems(['navigation' => $this->getMiniNavigation($navigation->id)]);
+
+    Navigation::find($navigation->id)->batchHandleSubTarget([$subItem->id], SubItem::class, 'navigation', true, false);
+
+    expect((string) SubItem::find($subItem->id)->navigation->ref_id)->toBe((string) $navigation->id);
+});

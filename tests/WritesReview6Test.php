@@ -70,7 +70,8 @@ it('replaces the copy of the source on an encrypted target that holds a list', f
 
     TargetWriter::upsert($model, TargetWriter::find($model, [(string) $id]), 'sources', ['ref_id' => 'source-1', 'name' => 'new'], true);
 
-    expect(wrtRev6Target($id)['sources'])->toBe([['ref_id' => 'other', 'name' => 'O'], ['ref_id' => 'source-1', 'name' => 'new']]);
+    // replaced in place (array filter): the position of the copy is kept
+    expect(wrtRev6Target($id)['sources'])->toBe([['ref_id' => 'source-1', 'name' => 'new'], ['ref_id' => 'other', 'name' => 'O']]);
 });
 
 it('still reports an encrypted target that left the scope before the first step', function (mixed $stored) {

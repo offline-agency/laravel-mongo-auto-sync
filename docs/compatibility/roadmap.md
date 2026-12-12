@@ -5,7 +5,7 @@ Evidence: **REPRODUCED** (observed with a test or probe; probes kept outside the
 
 | ID | Priority | Topic | Evidence | Proposed PR |
 | --- | --- | --- | --- | --- |
-| B | P1 | Concurrent workers can write old values | REPRODUCED | `fix/sync-concurrency` |
+| B | P1 | Concurrent workers can write old values | FIXED on `fix/p1-sync-correctness` (Unreleased): B1 stale writes refused, B2 sync/queue parity opt-in | `fix/p1-sync-correctness` |
 | C | P0 (F02) | Jobs ignore the data connection (tenants) | FIXED, merged into `develop` (in PR #40) | `feat/f02-sync-context` |
 | A | **P0 – blocker for releasing 4.0** | Referenced relationships ownership (#46) | FIXED and included in develop (#93, #99, #106) | `feat/46-safe-referenced-writes` |
 | D-adapter | P2 | Package embedded relations vs laravel-mongodb relations | REPRODUCED | `refactor/embedded-relations-upstream` |
@@ -20,6 +20,10 @@ Evidence: **REPRODUCED** (observed with a test or probe; probes kept outside the
 | U | P2 | laravel-mongodb 5.11: deferred callbacks of a rolled-back `transaction()` run at the next commit | REPRODUCED | report upstream (mongodb/laravel-mongodb) |
 
 ## B. Concurrency (P1)
+
+- **Status (B1, stale writes):** fixed on `fix/p1-sync-correctness` (Unreleased, proposed 4.2.0). Sources carry `_sync_revision` (incremented atomically by every package write) and `_sync_epoch` (incarnation); every target write is stamped and conditional on the `_sync_refs` entry of the source on the target (one pipeline update, atomic per document; compare-and-set on Queryable Encryption collections); removals and deletions leave tombstones. Reproduced deterministically with barriers on the `saved` and `retrieved` events, for the synchronous and the queued path, reordered / duplicate / delayed jobs, A -> B -> C moves, delete vs stale update, re-insertion with the same `_id`, two sources on one target, ObjectId / string ids, two databases, 4.1 documents: `tests/Concurrency/StaleWriteTest.php`, `tests/Concurrency/StampedWriteRulesTest.php`. What is and is not guaranteed: [docs/4.x/concurrency.md](../4.x/concurrency.md).
+- **Status (B2, sync / queue parity for `EmbedsOne` targets):** the synchronous path leaves the source in the `EmbedsOne` targets it stops referencing or when it is deleted (documented 3.x behaviour), the job removes it. Kept as the default; the `clean_embeds_one_targets` option gives the synchronous path the job's behaviour (`tests/Concurrency/SyncQueueParityTest.php`).
+- The text below is the original analysis.
 
 - Reproduced: worker A loads the source (v1); worker B saves v2 and runs its job; A then writes its mini model: the target keeps **v1** while the source holds v2 (deterministic barrier on the model `retrieved` event, probe kept outside the repository). Membership (which targets hold the source) is correct; the values are not.
 - Proposal: store the source `updated_at` (or a version counter) in each mini model and write it with a conditional update (`$set` only when the stored version is older); a job that loses the race re-reads the source or stops. Test with the same barrier, plus delete/update and retry interleavings and two sources on the same target.
