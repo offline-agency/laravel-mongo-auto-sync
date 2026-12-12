@@ -36,7 +36,7 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.4'
-          extensions: mongodb, mbstring, curl, json
+          extensions: mongodb-2.5.10, mbstring, curl, json
           coverage: none
           tools: composer:v2
 
@@ -56,7 +56,7 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.4'
-          extensions: mongodb, mbstring, curl, json
+          extensions: mongodb-2.5.10, mbstring, curl, json
           coverage: none
           tools: composer:v2
 
@@ -117,7 +117,7 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ matrix.php }}
-          extensions: mongodb, mbstring, curl, json
+          extensions: mongodb-2.5.10, mbstring, curl, json
           coverage: ${{ matrix.coverage == true && 'xdebug' || 'none' }}
           tools: composer:v2
 
@@ -202,7 +202,7 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.4'
-          extensions: mongodb, mbstring, curl, json
+          extensions: mongodb-2.5.10, mbstring, curl, json
           coverage: none
           tools: composer:v2
       - name: Install the exact reference versions
@@ -301,7 +301,7 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.4'
-          extensions: mongodb, mbstring, curl, json
+          extensions: mongodb-2.5.10, mbstring, curl, json
           coverage: none
           tools: composer:v2
       - name: Install dependencies
