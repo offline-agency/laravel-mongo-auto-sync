@@ -17,6 +17,19 @@ trait PlainMongoTrait
      */
     public function storeEditAllItems(Request $request, string $event, array $options)
     {
+        $this->fillAllItems($request, $event);
+
+        $this->save();
+    }
+
+    /**
+     * Set the items of the request on the model, without saving it (storeWithSync() / updateWithSync() save the
+     * document once, with its embedded relationships).
+     *
+     * @throws Exception
+     */
+    public function fillAllItems(Request $request, string $event): void
+    {
         // Get the item name
         $items = $this->getItems();
 
@@ -52,7 +65,5 @@ trait PlainMongoTrait
                 }
             }
         }
-
-        $this->save();
     }
 }

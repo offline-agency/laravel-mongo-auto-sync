@@ -175,7 +175,7 @@ test('end to end: --fix fails, the worker repairs the database and a new scan is
     expect(analyse(['--fix' => true])[0])->toBe(1);
     expect(DB::table('jobs')->where('queue', 'analyse_e2e')->count())->toBe(1);
 
-    Artisan::call('queue:work', ['connection' => 'mongodb', '--queue' => 'analyse_e2e', '--stop-when-empty' => true, '--tries' => 1]);
+    runQueueWorker(['--queue' => 'analyse_e2e', '--tries' => 1]);
 
     expect((string) SubItem::find($subItem->id)->navigation->ref_id)->toBe((string) $navigation->id);
     expect(DB::table('jobs')->count())->toBe(0);

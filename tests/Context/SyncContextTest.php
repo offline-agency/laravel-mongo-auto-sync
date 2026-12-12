@@ -91,7 +91,7 @@ function ctxUpdate(string $connection, string $text, string $class = SubItem::cl
 
 function ctxWorker(array $options = []): void
 {
-    Artisan::call('queue:work', ['connection' => 'mongodb', '--stop-when-empty' => true, '--sleep' => 0, '--tries' => 1] + $options);
+    runQueueWorker($options + ['--sleep' => 0, '--tries' => 1]);
 }
 
 it('syncs the targets in the database of the source, synchronously and through a serialized job', function (bool $background) {

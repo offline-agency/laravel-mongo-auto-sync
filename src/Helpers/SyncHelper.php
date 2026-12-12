@@ -8,9 +8,12 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Config;
 use JsonException;
 use MongoDB\BSON\ObjectId;
+use MongoDB\BSON\Regex;
+use MongoDB\Laravel\Query\Builder as MongoQueryBuilder;
 use OfflineAgency\MongoAutoSync\Exceptions\InvalidConfigurationException;
 use OfflineAgency\MongoAutoSync\Exceptions\InvalidRequestException;
 use OfflineAgency\MongoAutoSync\Http\Models\MDModel;
+use ReflectionProperty;
 use stdClass;
 use Stringable;
 
@@ -193,6 +196,127 @@ class SyncHelper
         $key = $model->getAttributes()[$model->getKeyName()] ?? $model->getKey();
 
         return is_int($key) ? $key : self::toString($key);
+    }
+
+    /**
+     * The key of a hydrated document exactly as stored: an ObjectId stays an ObjectId, a 24-hex string stays a
+     * string, an integer stays an integer (null when the model holds no key). A write on that document filters by
+     * this value only: an `_id $in` of both forms would also reach the document stored with the other form.
+     */
+    public static function exactKey(Model $model): int|string|ObjectId|null
+    {
+        $attributes = $model->getAttributes();
+        $key = $attributes[$model->getKeyName()] ?? $attributes['id'] ?? $attributes['_id'] ?? null;
+
+        return is_int($key) || is_string($key) || $key instanceof ObjectId ? $key : null;
+    }
+
+    /**
+     * The filter and the options laravel-mongodb sends for $query (a find): an update or delete made through the
+     * collection uses them, so it matches the documents the query reads. A query that laravel-mongodb runs as an
+     * aggregation or a distinct (groups, aggregates) has no such filter.
+     *
+     * @return array{array<string, mixed>, array<string, mixed>}
+     *
+     * @throws InvalidConfigurationException
+     */
+    public static function compiledFind(MongoQueryBuilder $query): array
+    {
+        $find = $query->toMql()['find'] ?? null;
+        if (! is_array($find) || ! is_array($find[0] ?? null) || ! is_array($find[1] ?? null)) {
+            throw new InvalidConfigurationException(sprintf("The query of '%s' cannot filter a write: laravel-mongodb runs it as an aggregation or a distinct (check its global scopes).", SyncHelper::toString($query->from)));
+        }
+
+        return [self::attributes($find[0]), self::attributes($find[1])];
+    }
+
+    /**
+     * Restrict $query to the documents whose _id is exactly one of $keys (stored values from exactKey(), no
+     * variants), as whereIdIn() adds its filter.
+     *
+     * @template TBuilder of EloquentBuilder<*>
+     *
+     * @param  TBuilder  $query
+     * @param  list<int|string|ObjectId>  $keys
+     * @return TBuilder
+     */
+    public static function whereExactKeys(EloquentBuilder $query, array $keys): EloquentBuilder
+    {
+        $query->getQuery()->wheres[] = ['type' => 'raw', 'sql' => self::exactIdFilter($keys), 'boolean' => 'and'];
+
+        return $query;
+    }
+
+    /**
+     * $query with its global scopes applied once, into a clone (the caller's query is never changed), for reads and
+     * writes that must all see the same conditions (a whereHas scope reads its related documents once). The result
+     * reads as Eloquent's own get() reads $query: get() runs the after-query callbacks of the builder it is called
+     * on, not those a global scope registers on the scoped clone, so only the caller's callbacks are kept (callbacks
+     * a scope adds to the underlying query builder run, as they do in get()).
+     *
+     * @template TBuilder of EloquentBuilder<*>
+     *
+     * @param  TBuilder  $query
+     * @return TBuilder
+     */
+    public static function scopedOnce(EloquentBuilder $query): EloquentBuilder
+    {
+        $scoped = (clone $query)->applyScopes()->withoutGlobalScopes();
+        $callbacks = new ReflectionProperty(EloquentBuilder::class, 'afterQueryCallbacks');
+        $callbacks->setValue($scoped, $callbacks->getValue($query));
+
+        return $scoped;
+    }
+
+    /**
+     * A filter on the documents stored with exactly one of $keys, whatever collation the command carries: a
+     * collation compares strings by its own rules (a case-insensitive one matches "alpha" with "ALPHA"), a regular
+     * expression does not, so string keys are also matched by an anchored pattern of themselves. Without strings,
+     * or without a collation, the plain `$in` decides (and uses the _id index).
+     *
+     * @param  list<int|string|ObjectId>  $keys
+     * @return array<string, mixed>
+     */
+    public static function exactIdFilter(array $keys): array
+    {
+        $in = ['_id' => ['$in' => $keys]];
+        $strings = array_values(array_filter($keys, is_string(...)));
+        if ($strings === []) {
+            return $in;
+        }
+
+        return ['$and' => [$in, ['_id' => ['$in' => self::exactValues($keys)]]]];
+    }
+
+    /**
+     * $values for an `$in` / `$nin` / `$pull` condition that compares them exactly, whatever collation the command
+     * runs with (the query's, or the collection's default): a string becomes an anchored case-sensitive pattern of
+     * itself (a regular expression ignores the collation); other values (ObjectId, integers) are not compared by a
+     * collation and stay as they are.
+     *
+     * @param  list<mixed>  $values
+     * @return list<mixed>
+     */
+    public static function exactValues(array $values): array
+    {
+        return array_map(fn ($value) => is_string($value) ? new Regex('\A'.preg_quote($value).'\z') : $value, $values);
+    }
+
+    /**
+     * Whether $key, a stored _id, is a form of $id: the same integer, the same string, or the ObjectId of a
+     * 24-hex string (case-insensitive). With $exact, only the same BSON type: an ObjectId $id is matched by an
+     * ObjectId key, any other $id by a key of its own type.
+     */
+    public static function isFormOf(int|string|ObjectId $key, mixed $id, bool $exact = false): bool
+    {
+        if ($id instanceof ObjectId) {
+            return $key instanceof ObjectId ? (string) $key === (string) $id : (! $exact && $key === (string) $id);
+        }
+        if ($key instanceof ObjectId) {
+            return ! $exact && is_string($id) && strtolower($id) === (string) $key;
+        }
+
+        return $key === $id;
     }
 
     /**

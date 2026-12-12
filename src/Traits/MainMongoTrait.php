@@ -9,7 +9,6 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Log;
 use MongoDB\Laravel\Connection as MongoConnection;
-use OfflineAgency\MongoAutoSync\Context\SyncContext;
 use OfflineAgency\MongoAutoSync\Eloquent\Builder;
 use OfflineAgency\MongoAutoSync\Exceptions\InvalidConfigurationException;
 use OfflineAgency\MongoAutoSync\Exceptions\InvalidRequestException;
@@ -19,6 +18,7 @@ use OfflineAgency\MongoAutoSync\Http\Models\MDModel;
 use OfflineAgency\MongoAutoSync\Jobs\SyncTargetJob;
 use OfflineAgency\MongoAutoSync\Observers\MongoAutoSyncObserver;
 use OfflineAgency\MongoAutoSync\Relationships\ReferencedWritePlanner;
+use RuntimeException;
 use stdClass;
 use Throwable;
 
@@ -50,6 +50,19 @@ trait MainMongoTrait
      * Whether the running storeWithSync() creates the document: it has no stored relationship to keep.
      */
     protected bool $storesNewDocument = false;
+
+    /**
+     * Set by processAllRelationships() when a listener cancelled the save of the document.
+     */
+    private bool $syncCancelled = false;
+
+    /**
+     * What destroyWithSync() deletes with the document (referenced children, target copies): run once the
+     * "deleting" listeners let the delete go on, right before the document itself is deleted.
+     *
+     * @var (callable(): void)|null
+     */
+    private $pendingDeleteCascade = null;
 
     /**
      * Number of withoutTargetSync() scopes open on this instance.
@@ -106,22 +119,31 @@ trait MainMongoTrait
     {
         $this->logSyncDebug('storeWithSync started for model: '.get_class($this));
 
-        $this->withTransactionOption($options, function () use ($request, $additionalData, $options, $target_additional_data) {
-            $this->initDataForSync($request, $additionalData, $options, $target_additional_data);
-            $this->validateRelationshipRequest($request, $this->getHasPartialRequest());
-            $this->storesNewDocument = ! $this->exists;
-            try {
-                $this->withTargetSyncOption($options, fn () => $this->withCoalescedTargetSync(function () use ($request, $options) {
-                    $this->storeEditAllItems($request, 'add', $options);
-                    $this->processAllRelationships($request, 'add', '', '', $options);
-                }));
-            } finally {
-                $this->storesNewDocument = false;
-            }
-        });
+        // the request, options and target_additional_data of this call do not outlive it: a later save() of this
+        // instance (background sync) must not dispatch them (see syncContext())
+        $context = $this->syncContext();
+        try {
+            $cancelled = $this->runSyncOperation($options, function () use ($request, $additionalData, $options, $target_additional_data) {
+                $this->initDataForSync($request, $additionalData, $options, $target_additional_data);
+                $this->validateRelationshipRequest($request, $this->getHasPartialRequest());
+                $this->storesNewDocument = ! $this->exists;
+                try {
+                    $this->withTargetSyncOption($options, fn () => $this->withCoalescedTargetSync(function () use ($request, $options) {
+                        $this->fillAllItems($request, 'add');
+                        $this->processAllRelationships($request, 'add', '', '', $options);
+                    }));
+                } finally {
+                    $this->storesNewDocument = false;
+                }
+            });
 
-        // Dispatch the creation event
-        $this->fireModelEvent('storeWithSync');
+            // Dispatch the creation event
+            if (! $cancelled) {
+                $this->fireModelEvent('storeWithSync');
+            }
+        } finally {
+            $this->restoreSyncContext($context);
+        }
 
         $fresh = $this->fresh();
         if ($fresh === null) {
@@ -143,17 +165,26 @@ trait MainMongoTrait
     {
         $this->logSyncDebug('updateWithSync started for model: '.get_class($this).' with ID: '.SyncHelper::toString($this->getKey()));
 
-        $this->withTransactionOption($options, function () use ($request, $additionalData, $options, $target_additional_data) {
-            $this->initDataForSync($request, $additionalData, $options, $target_additional_data);
-            $this->validateRelationshipRequest($request, $this->getHasPartialRequest());
-            $this->withTargetSyncOption($options, fn () => $this->withCoalescedTargetSync(function () use ($request, $options) {
-                $this->storeEditAllItems($request, 'update', $options);
-                $this->processAllRelationships($request, 'update', '', '', $options);
-            }));
-        });
+        // the request, options and target_additional_data of this call do not outlive it: a later save() of this
+        // instance (background sync) must not dispatch them (see syncContext())
+        $context = $this->syncContext();
+        try {
+            $cancelled = $this->runSyncOperation($options, function () use ($request, $additionalData, $options, $target_additional_data) {
+                $this->initDataForSync($request, $additionalData, $options, $target_additional_data);
+                $this->validateRelationshipRequest($request, $this->getHasPartialRequest());
+                $this->withTargetSyncOption($options, fn () => $this->withCoalescedTargetSync(function () use ($request, $options) {
+                    $this->fillAllItems($request, 'update');
+                    $this->processAllRelationships($request, 'update', '', '', $options);
+                }));
+            });
 
-        // Dispatch the update event
-        $this->fireModelEvent('updateWithSync');
+            // Dispatch the update event
+            if (! $cancelled) {
+                $this->fireModelEvent('updateWithSync');
+            }
+        } finally {
+            $this->restoreSyncContext($context);
+        }
 
         $fresh = $this->fresh();
         if ($fresh === null) {
@@ -214,11 +245,23 @@ trait MainMongoTrait
      */
     protected function setKeysForSaveQuery($query)
     {
-        parent::setKeysForSaveQuery($query);
+        $key = $this->getKeyForSaveQuery();
+        if ($this->writeConstraints !== [] && is_string($key)) {
+            // a referenced child with a string _id, written with the options of its relation: laravel-mongodb would
+            // cast a 24-hex key to an ObjectId (and write its ObjectId twin, or nothing), and a case-insensitive
+            // collation of the relation would match another child whose _id differs by case
+            $query->getQuery()->wheres[] = ['type' => 'raw', 'sql' => SyncHelper::exactIdFilter([$key]), 'boolean' => 'and'];
+        } else {
+            parent::setKeysForSaveQuery($query);
+        }
+        $filterOptions = [];
         foreach ($this->writeConstraints as $owner) {
             $query->mergeConstraintsFrom($owner);
+            // the options that change what the conditions match ($expr variables, collation) go with them
+            $filterOptions += Builder::filterOptionsOf($owner);
         }
         if ($query instanceof Builder) {
+            $query->withFilterOptions($filterOptions);
             if ($this->writeConstraints !== []) {
                 // the write itself is the check: matching no document throws before the "after" events fire
                 $query->requireMatch();
@@ -297,6 +340,112 @@ trait MainMongoTrait
     }
 
     /**
+     * Run a storeWithSync() / updateWithSync() operation (with its 'transaction' option) and report whether a
+     * saving / creating / updating listener cancelled it. The document is saved once, before any target copy or
+     * referenced child is written, so a cancelled operation has written nothing: the instance gets back the state
+     * it had before the call (no half-built embedded list stays in memory to be saved later), and a retry on the
+     * same instance starts from the stored state.
+     *
+     * @param  array<string, mixed>  $options
+     *
+     * @throws InvalidConfigurationException
+     */
+    private function runSyncOperation(array $options, callable $operation): bool
+    {
+        $state = $this->syncState();
+        $this->syncCancelled = false;
+        // a cancelled save aborts the transaction the operation runs in, before it commits: the writes made before
+        // the save (the documents of embedded mini models with relationships of their own) are rolled back. The
+        // signal carries no transient error label, so the transaction is not retried
+        $cancelled = new RuntimeException('The synchronised write was cancelled by a model event listener.');
+        try {
+            $this->withTransactionOption($options, function () use ($operation, $cancelled) {
+                $this->syncCancelled = false;
+                $operation();
+                if ($this->wasSyncCancelled()) {
+                    throw $cancelled;
+                }
+            });
+        } catch (Throwable $exception) {
+            if ($exception !== $cancelled) {
+                throw $exception;
+            }
+        }
+        if (! $this->syncCancelled) {
+            return false;
+        }
+
+        $this->syncCancelled = false;
+        $this->restoreSyncState($state);
+
+        return true;
+    }
+
+    /**
+     * The per-call context of storeWithSync() / updateWithSync(): the request and its additional data, the options,
+     * the target_additional_data, the partial request flags, the temporary embedded list and the mini models built
+     * from them. Restored when the call ends (success, cancel or exception), so that none of it is reused by a later
+     * plain save() of the instance (the observer dispatches SyncTargetJob with the target_additional_data of the
+     * instance) or by a later call.
+     *
+     * @return array{request: Request|null, targetAdditionalData: array<string, mixed>|null, options: array<string, mixed>|null, partialRequest: Request|null, hasPartialRequest: bool, tempEM: array<int, array<string, mixed>>|null, miniModels: array<string, MDModel>|null}
+     */
+    private function syncContext(): array
+    {
+        return [
+            'request' => $this->request,
+            'targetAdditionalData' => $this->target_additional_data,
+            'options' => $this->options,
+            'partialRequest' => $this->partial_generated_request,
+            'hasPartialRequest' => $this->has_partial_request,
+            'tempEM' => $this->tempEM,
+            'miniModels' => $this->mini_models,
+        ];
+    }
+
+    /**
+     * @param  array{request: Request|null, targetAdditionalData: array<string, mixed>|null, options: array<string, mixed>|null, partialRequest: Request|null, hasPartialRequest: bool, tempEM: array<int, array<string, mixed>>|null, miniModels: array<string, MDModel>|null}  $context
+     */
+    private function restoreSyncContext(array $context): void
+    {
+        $this->request = $context['request'];
+        $this->target_additional_data = $context['targetAdditionalData'];
+        $this->options = $context['options'];
+        $this->partial_generated_request = $context['partialRequest'];
+        $this->has_partial_request = $context['hasPartialRequest'];
+        $this->tempEM = $context['tempEM'];
+        $this->mini_models = $context['miniModels'];
+    }
+
+    /**
+     * Whether the save of the running operation was cancelled (set by processAllRelationships()).
+     */
+    private function wasSyncCancelled(): bool
+    {
+        return $this->syncCancelled;
+    }
+
+    /**
+     * @return array{bool, bool, array<string, mixed>, array<string, mixed>, array<string, mixed>}
+     */
+    private function syncState(): array
+    {
+        // the raw original: getOriginal() applies the accessors (an ObjectId key would come back as a string)
+        return [$this->exists, $this->wasRecentlyCreated, $this->getAttributes(), $this->getRawOriginal(), $this->getChanges()];
+    }
+
+    /**
+     * @param  array{bool, bool, array<string, mixed>, array<string, mixed>, array<string, mixed>}  $state
+     */
+    private function restoreSyncState(array $state): void
+    {
+        [$this->exists, $this->wasRecentlyCreated, $attributes, $original, $changes] = $state;
+        $this->setRawAttributes($original, true);
+        $this->setRawAttributes($attributes);
+        $this->changes = $changes;
+    }
+
+    /**
      * Run $operation honouring the 'transaction' option of storeWithSync() / updateWithSync() / destroyWithSync()
      * (default false): in one MongoDB transaction on this model's connection, so the document, its referenced
      * children and the synchronous target writes on that connection are committed or rolled back together.
@@ -328,13 +477,10 @@ trait MainMongoTrait
         if ($connection->getSession()?->isInTransaction() === true) {
             $operation();
         } else {
-            $state = [$this->exists, $this->wasRecentlyCreated, $this->getAttributes(), $this->getOriginal(), $this->getChanges()];
+            $state = $this->syncState();
             try {
                 $connection->transaction(function () use ($operation, $state) {
-                    [$this->exists, $this->wasRecentlyCreated, $attributes, $original, $changes] = $state;
-                    $this->setRawAttributes($original, true);
-                    $this->setRawAttributes($attributes);
-                    $this->changes = $changes;
+                    $this->restoreSyncState($state);
                     $operation();
                 }, 3);
             } catch (Throwable $e) {
@@ -402,7 +548,7 @@ trait MainMongoTrait
             $this->validateEmbeddedRelationshipKeys($request, $method, $relation, $documents);
             if (SyncHelper::is_HM($type) || SyncHelper::is_HO($type)) {
                 // reads only: ownership, writable fields, ids and cardinality are checked before anything is written
-                ReferencedWritePlanner::plan($this, $method, $relation, $documents);
+                ReferencedWritePlanner::plan($this, $method, $relation, $documents, withDeletes: false);
             }
         }
     }
@@ -453,61 +599,94 @@ trait MainMongoTrait
      */
     public function destroyWithSync($syncTargets = true, array $options = [])
     {
-        $this->withTransactionOption($options, fn () => $this->destroyRelationshipsAndDocument((bool) $syncTargets));
+        $deleted = false;
+        $this->withTransactionOption($options, function () use ($syncTargets, &$deleted) {
+            $deleted = $this->destroyRelationshipsAndDocument((bool) $syncTargets);
+        });
 
-        // Dispatch the destroy event
-        $this->fireModelEvent('destroyWithSync');
+        // Dispatch the destroy event (not when a deleting listener cancelled the delete)
+        if ($deleted) {
+            $this->fireModelEvent('destroyWithSync');
+        }
 
         return $this;
     }
 
     /**
+     * Delete the document; with $syncTargets, its referenced children (onParentDelete) and its copies on the
+     * targets go with it. They are deleted once the "deleting" listeners let the delete go on (see
+     * fireModelEvent()), while the document still exists (a child scope that requires its parent still finds the
+     * children), right before the document itself: a cancelled delete touches nothing.
+     *
+     * @return bool false when a deleting listener cancelled the delete
+     *
      * @throws MongoAutoSyncException
      */
-    private function destroyRelationshipsAndDocument(bool $syncTargets): void
+    private function destroyRelationshipsAndDocument(bool $syncTargets): bool
     {
         // Get the relation info
         $relations = $this->getMongoRelation();
         // validated for every relationship before anything is deleted
         $deletesChildren = array_map(fn (array $relation) => SyncHelper::deletesReferencedChildren($relation), $relations);
 
-        // Process all relationships
+        if (! $syncTargets) {
+            // Delete current object without its children and without background sync of the targets
+            return $this->withoutTargetSync(fn () => $this->delete()) !== false;
+        }
+
         foreach ($relations as $method => $relation) {
-            // Get Relation Save Mode
-            $type = $relation['type'];
-            $hasTarget = SyncHelper::hasTarget($relation);
-            if (SyncHelper::is_HM($type) || SyncHelper::is_HO($type)) {
-                // referenced children follow their onParentDelete policy; destroyWithSync(false) never deletes them
-                if ($syncTargets && $deletesChildren[$method]) {
-                    $this->deleteReferencedObj($method, $relation);
-                }
-
-                continue;
+            $model = $relation['model'] ?? null;
+            if ($deletesChildren[$method] && (SyncHelper::is_HM($relation['type']) || SyncHelper::is_HO($relation['type'])) && is_string($model) && is_subclass_of($model, MDModel::class)) {
+                // the cascade deletes the children by their _id: a child model keyed otherwise fails here, before
+                // another relation's children go (no cascade, no check: the children are not read)
+                ReferencedWritePlanner::assertKeyedById($method, new $model);
             }
-            if ($hasTarget && $syncTargets) {
-                $modelTarget = SyncHelper::toString($relation['modelTarget']);
-                $methodOnTarget = SyncHelper::toString($relation['methodOnTarget']);
-                $modelOnTarget = $relation['modelOnTarget'];
-                $typeOnTarget = Arr::has($relation, 'typeOnTarget') ? Arr::get($relation, 'typeOnTarget') : 'EmbedsMany';
+        }
 
-                $is_EO = SyncHelper::is_EO($type);
-                $is_EM = SyncHelper::is_EM($type);
+        $this->pendingDeleteCascade = function () use ($relations, $deletesChildren) {
+            foreach ($relations as $method => $relation) {
+                $type = $relation['type'];
+                if (SyncHelper::is_HM($type) || SyncHelper::is_HO($type)) {
+                    // referenced children follow their onParentDelete policy
+                    if ($deletesChildren[$method]) {
+                        $this->deleteReferencedObj($method, $relation);
+                    }
 
-                $is_EO_target = SyncHelper::is_EO($typeOnTarget);
-                $is_EM_target = SyncHelper::is_EM($typeOnTarget);
-
-                if ($is_EO || $is_EM) {// EmbedsOne Create - EmbedsMany Create
+                    continue;
+                }
+                if (SyncHelper::hasTarget($relation) && (SyncHelper::is_EO($type) || SyncHelper::is_EM($type))) {
+                    $typeOnTarget = Arr::get($relation, 'typeOnTarget', 'EmbedsMany');
                     // Delete EmbedsMany or EmbedsOne on Target
-                    $this->deleteTargetObj($method, $modelTarget, $methodOnTarget, $is_EO, $is_EO_target, $is_EM_target);
+                    $this->deleteTargetObj($method, SyncHelper::toString($relation['modelTarget']), SyncHelper::toString($relation['methodOnTarget']), SyncHelper::is_EO($type), SyncHelper::is_EO($typeOnTarget), SyncHelper::is_EM($typeOnTarget));
                 }
             }
+        };
+
+        try {
+            return $this->delete() !== false;
+        } finally {
+            $this->pendingDeleteCascade = null;
         }
-        // Delete current object (without background sync of the targets when $syncTargets is false)
-        if ($syncTargets) {
-            $this->delete();
-        } else {
-            $this->withoutTargetSync(fn () => $this->delete());
+    }
+
+    /**
+     * Runs the cascade of a destroyWithSync() once the "deleting" listeners have accepted the delete: after the
+     * last listener, before the delete query (also for a model using SoftDeletes).
+     *
+     * @param  string  $event
+     * @param  bool  $halt
+     * @return mixed
+     */
+    protected function fireModelEvent($event, $halt = true)
+    {
+        $result = parent::fireModelEvent($event, $halt);
+        if ($event === 'deleting' && $result !== false && $this->pendingDeleteCascade !== null) {
+            $cascade = $this->pendingDeleteCascade;
+            $this->pendingDeleteCascade = null;
+            $cascade();
         }
+
+        return $result;
     }
 
     /**
@@ -698,30 +877,6 @@ trait MainMongoTrait
             $this->getOptions(),
             'request_type'
         ) == 'partial';
-    }
-
-    /**
-     * @return MDModel|null
-     *
-     * @throws InvalidConfigurationException
-     */
-    private function getModelTobeSync(string $modelTarget, stdClass $obj)
-    {
-        $this->checkPropertyExistence($obj, 'ref_id');
-        $target_id = $obj->ref_id;
-
-        // Init the Target Model
-        /** @var MDModel $modelToBeSync */
-        $modelToBeSync = SyncContext::targetModel(static::class, SyncContext::connectionName($this), $modelTarget);
-
-        // the target by its id with its type: find() would cast an integer to the model's key type (a string)
-        // @phpstan-ignore argument.type (laravel-mongodb's whereRaw() accepts a filter array)
-        $found = $modelToBeSync->newQuery()->whereRaw(['_id' => ['$in' => SyncHelper::idVariants($target_id)]])->first();
-        if ($found instanceof MDModel) {
-            return $found;
-        }
-
-        return null;
     }
 
     /**

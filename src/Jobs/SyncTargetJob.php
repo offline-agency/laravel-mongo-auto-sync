@@ -14,14 +14,18 @@ use OfflineAgency\MongoAutoSync\Exceptions\SyncContextException;
 use OfflineAgency\MongoAutoSync\Helpers\SyncHelper;
 use OfflineAgency\MongoAutoSync\Http\Models\MDModel;
 use OfflineAgency\MongoAutoSync\Observers\MongoAutoSyncObserver;
+use OfflineAgency\MongoAutoSync\Relationships\TargetWriter;
 
 /**
  * Keeps the mini model of a source document in sync on the target documents of one relation.
  *
  * The payload carries ids only (no SerializesModels): the source is reloaded when the job runs, so the job
- * reflects the latest stored state and can run more than once with the same result. Two jobs of the same source
- * running at the same time can still leave the older mini model on a target, and the target_additional_data a
- * job carries is the one of its own request (see "Known issues" in CHANGELOG.md).
+ * reflects the latest stored state and can run more than once with the same result. Besides the ids it carries the
+ * keys of the relation configuration it reads (modelTarget, methodOnTarget, modelOnTarget, typeOnTarget), the
+ * database context, and the application data that builds the mini model: the target_additional_data values given
+ * for the items of the relation's modelOnTarget (nothing else of the request). Two jobs of the same source running
+ * at the same time can still leave the older mini model on a target, and the target_additional_data a job carries
+ * is the one of its own request (see "Known issues" in CHANGELOG.md).
  *
  * Dispatched inside a database transaction, the job is queued when the transaction commits and dropped when it
  * rolls back (ShouldQueueAfterCommit). laravel-mongodb does not report a transaction() whose callback failed to
@@ -71,12 +75,43 @@ final class SyncTargetJob implements ShouldQueueAfterCommit
     }
 
     /**
+     * The keys of the relation configuration the job reads: the rest of the configuration is not serialised.
+     */
+    private const RELATION_KEYS = ['modelTarget', 'methodOnTarget', 'modelOnTarget', 'typeOnTarget'];
+
+    /**
+     * The part of the target_additional_data of the request that builds the mini model of this relation: the values
+     * given for the items of $modelOnTarget (`[$modelOnTarget => [item => value]]`), nothing else of the
+     * application's data.
+     *
+     * @param  array<string, mixed>  $targetAdditionalData
+     * @return array<string, mixed>
+     */
+    private static function miniModelData(array $targetAdditionalData, string $modelOnTarget): array
+    {
+        if ($targetAdditionalData === [] || ! is_a($modelOnTarget, MDModel::class, true)) {
+            return [];
+        }
+        $data = [];
+        foreach (array_keys((new $modelOnTarget)->getItems()) as $key) {
+            // the ref_id of a mini model is read from the source's _id (ModelAdditionalMethod::getObjValueToBeSaved())
+            $path = $modelOnTarget.'.'.($key === 'ref_id' ? '_id' : $key);
+            if (Arr::has($targetAdditionalData, $path)) {
+                Arr::set($data, $path, Arr::get($targetAdditionalData, $path));
+            }
+        }
+
+        return SyncHelper::attributes($data);
+    }
+
+    /**
      * @param  array<string, mixed>  $relation
      * @param  list<int|string>  $currentTargetIds
      * @param  list<int|string>  $removedTargetIds
      */
     public static function dispatchFor(MDModel $source, string $method, array $relation, array $currentTargetIds, array $removedTargetIds): PendingDispatch
     {
+        $relation = array_intersect_key($relation, array_flip(self::RELATION_KEYS));
         $job = new self(
             $source::class,
             SyncHelper::storedKey($source),
@@ -85,7 +120,7 @@ final class SyncTargetJob implements ShouldQueueAfterCommit
             array_values($currentTargetIds),
             array_values($removedTargetIds),
             [], // the mini model is rebuilt from the stored source: no request input (and no secrets) in the payload
-            $source->getTargetAdditionalData(),
+            self::miniModelData($source->getTargetAdditionalData(), SyncHelper::toString($relation['modelOnTarget'] ?? null)),
             SyncContext::capture($source),
         );
 
@@ -127,9 +162,10 @@ final class SyncTargetJob implements ShouldQueueAfterCommit
 
         $sourceConnection = $context === null ? SyncContext::connectionName(new $this->sourceClass) : $context->connection;
 
-        // the source by its key with its type (find() would cast an integer key to the model's key type)
+        // the source by its key with its type (find() would cast an integer key to the model's key type), compared
+        // exactly: a case-insensitive default collation of the source collection would also match "ALPHA" for "alpha"
         // @phpstan-ignore argument.type (laravel-mongodb's whereRaw() accepts a filter array)
-        $source = (new $this->sourceClass)->setConnection($sourceConnection)->newQuery()->whereRaw(['_id' => ['$in' => SyncHelper::idVariants($this->sourceId)]])->first();
+        $source = (new $this->sourceClass)->setConnection($sourceConnection)->newQuery()->whereRaw(SyncHelper::exactIdFilter(SyncHelper::idVariants($this->sourceId)))->first();
         $source = $source instanceof MDModel ? $source : null;
 
         // Trust the stored source over the payload: a stale job must not re-add a reference removed meanwhile.
@@ -141,20 +177,16 @@ final class SyncTargetJob implements ShouldQueueAfterCommit
             return;
         }
 
-        // the targets by their ids with both stored forms, as the synchronous path finds them
-        $targets = SyncHelper::whereIdIn(SyncContext::targetModel($this->sourceClass, $sourceConnection, $modelTarget)->newQuery(), [...$upsertIds, ...$removeIds])
-            ->get()
-            ->keyBy(fn (MDModel $target) => SyncHelper::idKey(SyncHelper::storedKey($target)));
+        // the targets as the synchronous path finds them (TargetWriter::find()): one read, then one update for the
+        // removals and one for the upserts, each filtered by the stored _id of the selected targets
+        $targetModel = SyncContext::targetModel($this->sourceClass, $sourceConnection, $modelTarget);
+        $targets = TargetWriter::find($targetModel, [...$upsertIds, ...$removeIds]);
 
         // 1. removals first
-        foreach ($removeIds as $id) {
-            $target = $targets->get(SyncHelper::idKey($id));
-            if ($target instanceof MDModel) {
-                $target->removeRelationWithSync($methodOnTarget, $this->sourceId, $is_EO_target, $is_EM_target);
-            }
-        }
+        TargetWriter::remove($targetModel, self::pick($targets, $removeIds), $methodOnTarget, $this->sourceId, $is_EO_target, $is_EM_target);
 
-        if ($source === null || $upsertIds === []) {
+        $upsertTargets = self::pick($targets, $upsertIds);
+        if ($source === null || $upsertTargets === []) {
             return;
         }
 
@@ -164,15 +196,26 @@ final class SyncTargetJob implements ShouldQueueAfterCommit
         $source->setRequest($request, []);
         $source->setTargetAdditionalData($this->targetAdditionalData);
         $source->setMiniModels();
-        $miniModel = $source->getEmbedModel($modelOnTarget);
 
-        foreach ($upsertIds as $id) {
-            $target = $targets->get(SyncHelper::idKey($id));
-            if ($target instanceof MDModel) {
-                $target->updateRelationWithSync($miniModel, $methodOnTarget, $is_EO_target, $is_EM_target);
+        TargetWriter::upsert($targetModel, $upsertTargets, $methodOnTarget, $source->getEmbedModel($modelOnTarget)->getAttributes(), $is_EM_target);
+
+        // TODO: nested sync (targets of level > 1) is not performed on the background path.
+    }
+
+    /**
+     * @param  array<string, MDModel>  $targets  by SyncHelper::idKey()
+     * @param  list<int|string>  $ids
+     * @return list<MDModel>
+     */
+    private static function pick(array $targets, array $ids): array
+    {
+        $picked = [];
+        foreach ($ids as $id) {
+            if (isset($targets[SyncHelper::idKey($id)])) {
+                $picked[] = $targets[SyncHelper::idKey($id)];
             }
         }
 
-        // TODO: nested sync (targets of level > 1) is not performed on the background path.
+        return $picked;
     }
 }

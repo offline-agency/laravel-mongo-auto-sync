@@ -50,6 +50,8 @@ test('aggregates on referenced relations behave the same on native and package m
 });
 
 test('ordering by an aggregate computed after the read is rejected like on native models', function (string $parent) {
+    seedAggregateScenario($parent);
+
     expect(fn () => $parent::query()->withCount('notes')->orderBy('notes_count')->get())
         ->toThrow(LogicException::class);
 })->with([

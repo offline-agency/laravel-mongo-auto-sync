@@ -17,7 +17,8 @@ class DropCollection extends Command
      *
      * @var string
      */
-    protected $signature = 'drop:collection {collection_name}';
+    protected $signature = 'drop:collection {collection_name}
+        {--force : Run outside the local and testing environments}';
 
     /**
      * The console command description.
@@ -37,14 +38,20 @@ class DropCollection extends Command
     }
 
     /**
-     * @return void |null
-     *
      * @throws Exception
      */
-    public function handle()
+    public function handle(): int
     {
         /** @var string */
         $collection_name = $this->argument('collection_name');
+
+        // Destroys every document of the collection: never by accident on a shared or production database.
+        if (! $this->laravel->environment(['local', 'testing']) && $this->option('force') !== true) {
+            $environment = $this->laravel->environment();
+            $this->error('drop:collection destroys every document of the '.$collection_name.' collection: it runs only in the local and testing environments (current: '.(is_string($environment) ? $environment : 'unknown').'). Use --force to run it anyway.');
+
+            return self::FAILURE;
+        }
 
         $modelPath = $this->getModelPathByName($collection_name);
 
@@ -64,6 +71,8 @@ class DropCollection extends Command
         } else {
             $this->warn('No record found on collection '.strtolower($collection_name));
         }
+
+        return self::SUCCESS;
     }
 
     /**

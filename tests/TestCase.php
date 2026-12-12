@@ -5,8 +5,18 @@ namespace Tests;
 use Illuminate\Database\Eloquent\Model;
 use Mockery\Adapter\Phpunit\MockeryPHPUnitIntegration;
 use MongoDB\Laravel\MongoDBServiceProvider;
+use OfflineAgency\MongoAutoSync\Helpers\IdBatch;
 use OfflineAgency\MongoAutoSync\MongoAutoSyncServiceProvider;
 use Orchestra\Testbench\TestCase as BaseTestCase;
+use Tests\Models\AnaPfxSource;
+use Tests\Models\AnaPfxTarget;
+use Tests\Models\AnaTarget;
+use Tests\Models\SmpCounted;
+use Tests\Models\SmpItem;
+use Tests\Models\WrtChild;
+use Tests\Models\WrtParent;
+use Tests\Models\WrtSource;
+use Tests\Models\WrtTarget;
 
 abstract class TestCase extends BaseTestCase
 {
@@ -16,6 +26,24 @@ abstract class TestCase extends BaseTestCase
     {
         parent::setUp();
         Model::setConnectionResolver($this->app['db']);
+        self::resetStaticState();
+    }
+
+    /**
+     * Process-wide state that outlives a test: the hooks of the fixture models (static scopes, connections,
+     * counters) and the default collations cached by IdBatch (tests drop and recreate collections). Every test
+     * starts from the defaults, whatever ran before it, so the suite passes in any order.
+     */
+    private static function resetStaticState(): void
+    {
+        IdBatch::flushCollations();
+        AnaPfxSource::$testConnection = AnaPfxTarget::$testConnection = null;
+        AnaTarget::$scope = WrtSource::$scope = WrtTarget::$scope = WrtChild::$scope = null;
+        WrtParent::$childrenScope = WrtParent::$singleScope = null;
+        WrtTarget::$reshape = WrtChild::$reshape = null;
+        SmpCounted::$applied = 0;
+        SmpCounted::$shape = null;
+        SmpItem::$tenant = null;
     }
 
     protected function getPackageProviders($app)
