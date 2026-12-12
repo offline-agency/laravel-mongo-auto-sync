@@ -5,8 +5,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 
 ## [Unreleased]
 
+Proposed version: 4.2.0 (minor: new stored fields, no API removed). See [docs/4.x/concurrency.md](docs/4.x/concurrency.md).
+
+### Changed
+- Sources of target sync (an `MDModel` with an `EmbedsOne` / `EmbedsMany` relationship that has a target) store `_sync_revision` (`1` on insert, incremented atomically by every update through the model, documents written by 4.1 included) and `_sync_epoch` (a random incarnation token set on insert); targets store `_sync_refs`, the revision, incarnation and state of each copy written on them. `_sync_epoch` and `_sync_refs` are hidden from `toArray()` / `toJson()` (`MDModel::getHidden()`); the mini models are unchanged. No migration: documents without these fields count as older than any revision and get them with their next write; 4.1 ignores them (rollback: drain the queues, `$unset` the fields if wanted).
+- `destroyWithSync()` removes the target copies after the delete query (4.1: right before it), from the stored state, as the background job does: a hard-deleted source leaves a deletion of its incarnation on its targets, a soft-deleted one a removal at its revision. A `deleted` listener now sees the copies still on the targets.
+- `storeWithSync()` / `updateWithSync()` with synchronous target writes read the revision of the saved source once (one more `find` per call).
+- `SyncTargetJob` payload version 3: carries the incarnation of the source (`sourceEpoch`); jobs queued by 4.1 (version 2) still run.
+
 ### Fixed
+- Stale writes of target copies ([roadmap B](docs/compatibility/roadmap.md#b-concurrency-p1)): a writer that read an older state of a source (an interleaved `updateWithSync()`, a delayed, reordered, retried or duplicated `SyncTargetJob`) could overwrite the copy of a newer state, add back a reference removed meanwhile (A -> B -> C moves run out of order) or the copy of a deleted source. Every target write is now stamped with the revision and incarnation of the source state it comes from and applied only when the target holds no newer state of that source (one pipeline update, atomic per document; a compare-and-set protocol on Queryable Encryption collections). A source inserted again with the `_id` of a deleted one is synced as a new document. Guarantees and limits: [docs/4.x/concurrency.md](docs/4.x/concurrency.md).
 - An update of a source kept the position of its copy in the `EmbedsMany` lists of its targets on the pipeline path only (de28a21): on a target collection that uses Queryable Encryption the copy was still pulled and pushed back at the end of the list. It is now replaced in place (an array filter; the positional operator under `w=0`, which refuses array filters). Copies of the same source already duplicated in an encrypted list are each replaced in place, not merged.
+
+### Known issues
+- Stale-write protection does not cover writes made outside the package (raw collection writes, `increment()`, mass updates), copies written by `updateRelationWithSync()` / `removeRelationWithSync()`, nor `target_additional_data`; `_sync_refs` entries are never pruned; under `w=0` on a Queryable Encryption collection the writes are not stamped. Details in [docs/4.x/concurrency.md](docs/4.x/concurrency.md#what-is-not-guaranteed).
+- The 4.0.0 known issue "Two `SyncTargetJob`s of the same source running at the same time can leave the older mini model on a target" is fixed.
 
 ## [4.1.0] - Unreleased
 

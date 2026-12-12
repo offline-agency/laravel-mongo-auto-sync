@@ -261,7 +261,7 @@ The request of `POST /posts`. A relationship is sent as a JSON string (as a form
 }
 ```
 
-Stored documents after `POST /posts` (`_id` is an `ObjectId`, `ref_id` its hexadecimal string; `created_at` / `updated_at` are left out). The `posts` collection:
+Stored documents after `POST /posts` (`_id` is an `ObjectId`, `ref_id` its hexadecimal string; `created_at` / `updated_at` and the sync bookkeeping fields `_sync_revision`, `_sync_epoch` and `_sync_refs` are left out, see [concurrency](docs/4.x/concurrency.md)). The `posts` collection:
 
 <!-- quickstart:stored-post -->
 ```json
@@ -324,7 +324,7 @@ Sending `"tags": "[]"` removes the post from the tag; `$post->destroyWithSync()`
 | Jobs per operation | none | at most one per relationship (`withCoalescedTargetSync()`); none when nothing changed |
 | Inside a transaction | target writes join the transaction | the job is queued at the commit, dropped on rollback (`ShouldQueueAfterCommit`) |
 | `destroyWithSync()` and `EmbedsOne` inverses | the source stays in `EmbedsOne` inverses (3.x behaviour) | removed from `EmbedsMany` and `EmbedsOne` targets |
-| Concurrent writes of the same source | two concurrent requests can leave the older mini model on a target ([roadmap B](docs/compatibility/roadmap.md#b-concurrency-p1)) | two jobs of the same source are not ordered: the older mini model can win |
+| Concurrent writes of the same source | the copy of the newest state wins: target writes are conditional on the source revision ([concurrency](docs/4.x/concurrency.md)) | same: reordered, retried or delayed jobs never overwrite a newer copy nor add back a removed one |
 | Nested targets (level > 1) | not synchronised | not synchronised |
 | Process crash after the source write | n/a (same request) | the owed job is lost: in-memory coalescing, no durable outbox ([design](docs/architecture/durable-sync-delivery.md)) |
 | Repair | `mongo-sync:analyse`, `mongo-sync:sync-collection` | same |

@@ -139,13 +139,18 @@ final class TargetWriter
      * the copies of the same source, in one atomic update (concurrent writers of other sources are kept, the
      * source is never duplicated); any other target gets it as its single value.
      *
+     * With a $stamp (the state of the stored source the mini model was built from), the write is conditional: a
+     * target that already holds the copy of a newer state of the same source, or a tombstone of its removal at a
+     * newer state, is left as it is (see SyncStamp::allows()), and the target records the stamp (MDModel::SYNC_REFS).
+     * Without a stamp the copy is written whatever the target holds (updateRelationWithSync(), as before 4.2).
+     *
      * @param  array<array-key, MDModel>  $targets
      * @param  array<string, mixed>  $mini
      *
      * @throws ConstrainedWriteMissedException
      * @throws InvalidConfigurationException
      */
-    public static function upsert(MDModel $targetModel, array $targets, string $method, array $mini, bool $isEM): void
+    public static function upsert(MDModel $targetModel, array $targets, string $method, array $mini, bool $isEM, ?SyncStamp $stamp = null): void
     {
         self::assertMongoConnection($targetModel);
         $keys = self::keys($targets);
@@ -153,8 +158,11 @@ final class TargetWriter
             return;
         }
 
-        $matched = self::write($targetModel, $keys, [], function (Collection $collection, array $filter, array $options, MongoGrammar $grammar, bool $encrypted, array $exact) use ($targetModel, $method, $mini, $isEM) {
+        $matched = self::write($targetModel, $keys, [], function (Collection $collection, array $filter, array $options, MongoGrammar $grammar, bool $encrypted, array $exact) use ($targetModel, $method, $mini, $isEM, $stamp) {
             $touch = self::touch($targetModel);
+            if ($stamp !== null && ! ($encrypted && $collection->getWriteConcern()->getW() === 0)) {
+                return self::writeStamped($collection, $filter, $options, $exact, $grammar, $encrypted, $touch, $method, $mini['ref_id'] ?? null, $stamp, $isEM, $grammar->prepareFieldsForQuery($mini, false));
+            }
             if (! $isEM) {
                 $update = $grammar->prepareFieldsForQuery(['$set' => [$method => $mini] + $touch]);
 
@@ -210,13 +218,16 @@ final class TargetWriter
 
     /**
      * Remove the copies of the source $sourceId from the targets: from an EmbedsMany, or the EmbedsOne that still
-     * holds it. Only the targets that still match the scope and hold a copy are written.
+     * holds it. Without a stamp, only the targets that still match the scope and hold a copy are written. With a
+     * $stamp (state REMOVED, or DELETED when the source no longer exists) every target that matches the scope
+     * records it, holding a copy or not (a tombstone: a stale upsert of an older state cannot add the copy back),
+     * and the copy is removed only when the stamp is not older than the copy (SyncStamp::allows()).
      *
      * @param  array<array-key, MDModel>  $targets
      *
      * @throws InvalidConfigurationException
      */
-    public static function remove(MDModel $targetModel, array $targets, string $method, mixed $sourceId, bool $isEO, bool $isEM): void
+    public static function remove(MDModel $targetModel, array $targets, string $method, mixed $sourceId, bool $isEO, bool $isEM, ?SyncStamp $stamp = null): void
     {
         self::assertMongoConnection($targetModel);
         $refIds = SyncHelper::idVariants($sourceId);
@@ -225,17 +236,238 @@ final class TargetWriter
             return;
         }
 
+        if ($stamp !== null) {
+            self::write($targetModel, $keys, [], function (Collection $collection, array $filter, array $options, MongoGrammar $grammar, bool $encrypted, array $exact) use ($targetModel, $method, $sourceId, $stamp, $isEM) {
+                if ($encrypted && $collection->getWriteConcern()->getW() === 0) {
+                    // unacknowledged: no conditional multi-step write on an encrypted collection, the copy is removed
+                    // as without a stamp
+                    return self::removeCopies($collection, ['$and' => [$filter, [$method.'.ref_id' => ['$in' => SyncHelper::exactValues(SyncHelper::idVariants($sourceId))]]]], $options, $grammar, true, $targetModel, $method, SyncHelper::exactValues(SyncHelper::idVariants($sourceId)), $isEM);
+                }
+
+                return self::writeStamped($collection, $filter, $options, $exact, $grammar, $encrypted, self::touch($targetModel), $method, $sourceId, $stamp, $isEM, null);
+            });
+
+            return;
+        }
+
         // the copies by their exact ref_id: under a case-insensitive collation (the scope's, or the collection's
         // default) "alpha" would also match the copies of the source "ALPHA"
         $exactRefIds = SyncHelper::exactValues($refIds);
-        self::write($targetModel, $keys, [$method.'.ref_id' => ['$in' => $exactRefIds]], function (Collection $collection, array $filter, array $options, MongoGrammar $grammar, bool $encrypted) use ($targetModel, $method, $exactRefIds, $isEM) {
-            $touch = self::touch($targetModel);
-            $update = $grammar->prepareFieldsForQuery($isEM
-                ? ['$pull' => [$method => ['ref_id' => ['$in' => $exactRefIds]]]] + ($touch === [] ? [] : ['$set' => $touch])
-                : ['$set' => [$method => null] + $touch]);
+        self::write($targetModel, $keys, [$method.'.ref_id' => ['$in' => $exactRefIds]], fn (Collection $collection, array $filter, array $options, MongoGrammar $grammar, bool $encrypted) => self::removeCopies($collection, $filter, $options, $grammar, $encrypted, $targetModel, $method, $exactRefIds, $isEM));
+    }
 
-            return self::matched($encrypted ? $collection->updateOne($filter, $update, $options) : $collection->updateMany($filter, $update, $options));
-        });
+    /**
+     * Remove the copies matched by $exactRefIds from the targets $filter matches (unconditional).
+     *
+     * @param  array<string, mixed>  $filter
+     * @param  array<string, mixed>  $options
+     * @param  list<mixed>  $exactRefIds
+     */
+    private static function removeCopies(Collection $collection, array $filter, array $options, MongoGrammar $grammar, bool $encrypted, MDModel $targetModel, string $method, array $exactRefIds, bool $isEM): ?int
+    {
+        $touch = self::touch($targetModel);
+        $update = $grammar->prepareFieldsForQuery($isEM
+            ? ['$pull' => [$method => ['ref_id' => ['$in' => $exactRefIds]]]] + ($touch === [] ? [] : ['$set' => $touch])
+            : ['$set' => [$method => null] + $touch]);
+
+        return self::matched($encrypted ? $collection->updateOne($filter, $update, $options) : $collection->updateMany($filter, $update, $options));
+    }
+
+    /**
+     * Number of attempts of the conditional write of an encrypted target before it gives up (each attempt fails only
+     * because another writer changed the entry of the same source in between).
+     */
+    private const STAMPED_ATTEMPTS = 10;
+
+    /**
+     * Test hook: called between the read and the claim of the conditional write of an encrypted target.
+     *
+     * @internal
+     *
+     * @var (callable(): void)|null
+     */
+    public static $beforeClaim = null;
+
+    /**
+     * The conditional write of the copy of a source ($copy, or null for a removal) with $stamp (see upsert() and
+     * remove()). Returns the number of targets the scoped filter matched, written or not.
+     *
+     * Without Queryable Encryption: one pipeline update per chunk, atomic per document: the entry of the source
+     * (MDModel::SYNC_REFS) decides, on the server, whether the copy, the entry and updated_at are written.
+     *
+     * Queryable Encryption (no update pipelines): per target, the entry is read with the scoped filter, the rule is
+     * evaluated, then the entry is claimed by a compare-and-set on its stored value (retried when another writer of the
+     * same source changed it in between), and the copy is written by steps that each require the entry to still be the
+     * claimed one: a newer writer that claims the entry after us makes our remaining steps match nothing, and its own
+     * steps overwrite what ours wrote. The copy and the entry are not written atomically together: between two steps a
+     * reader can see the new entry with the old copy.
+     *
+     * @param  array<string, mixed>  $filter
+     * @param  array<string, mixed>  $options
+     * @param  array<string, mixed>  $exact
+     * @param  array<string, mixed>  $touch
+     * @param  array<string, mixed>|null  $copy
+     *
+     * @throws ConstrainedWriteMissedException
+     */
+    private static function writeStamped(Collection $collection, array $filter, array $options, array $exact, MongoGrammar $grammar, bool $encrypted, array $touch, string $method, mixed $sourceId, SyncStamp $stamp, bool $isEM, ?array $copy): ?int
+    {
+        $refIds = SyncHelper::idVariants($sourceId);
+        $refId = SyncStamp::storedRefId($sourceId);
+        $field = '$'.$method;
+        $exactRefIds = SyncHelper::exactValues($refIds);
+        $value = match (true) {
+            $copy !== null && $isEM => self::replaceInPlace($field, $refIds, $copy),
+            $copy !== null => ['$literal' => $copy],
+            $isEM => ['$cond' => [['$isArray' => $field], ['$filter' => ['input' => $field, 'as' => 'copy', 'cond' => ['$not' => [self::isRefIdOf('$$copy.ref_id', $refIds)]]]], $field]],
+            default => ['$cond' => [self::isRefIdOf($field.'.ref_id', $refIds), null, $field]],
+        };
+
+        if (! $encrypted) {
+            $guarded = fn (mixed $then, string $else) => ['$let' => ['vars' => ['entry' => self::entryExpression($method, $refIds)], 'in' => ['$cond' => [self::allowedExpression($stamp), $then, $else]]]];
+            $set = [
+                $method => $guarded($value, $field),
+                MDModel::SYNC_REFS => $guarded(['$concatArrays' => [
+                    ['$filter' => ['input' => ['$ifNull' => ['$'.MDModel::SYNC_REFS, []]], 'as' => 'other', 'cond' => ['$not' => [self::isEntryOf('$$other', $method, $refIds)]]]],
+                    [self::newEntryExpression($stamp, $method, $refId)],
+                ]], '$'.MDModel::SYNC_REFS),
+            ];
+            foreach ($touch as $column => $now) {
+                $set[$column] = $guarded(['$literal' => $now], '$'.$column);
+            }
+
+            return self::matched($collection->updateMany($filter, [['$set' => $set]], $options));
+        }
+
+        $read = ['projection' => [MDModel::SYNC_REFS => 1], 'typeMap' => ['root' => 'array', 'document' => 'array', 'array' => 'array']] + $options;
+        for ($attempt = 1; ; $attempt++) {
+            $stored = $collection->findOne($filter, $read);
+            if (! is_array($stored)) {
+                return 0;
+            }
+            $entry = SyncStamp::entryIn($stored[MDModel::SYNC_REFS] ?? null, $method, $refIds);
+            if (! $stamp->allows($entry)) {
+                return 1;
+            }
+            $claimed = $stamp->entryFor($entry, $method, $refId);
+            if (self::$beforeClaim !== null) {
+                (self::$beforeClaim)();
+            }
+            $claim = $entry === null
+                ? $collection->updateOne(['$and' => [$exact, [MDModel::SYNC_REFS => ['$not' => ['$elemMatch' => ['m' => $method, 'id' => ['$in' => $exactRefIds]]]]]]], ['$push' => [MDModel::SYNC_REFS => $claimed]], $options)
+                : $collection->updateOne(['$and' => [$exact, self::entryIs($method, $refIds, $entry)]], ['$set' => [MDModel::SYNC_REFS.'.$[entry]' => $claimed]], $options + ['arrayFilters' => [['entry.m' => $method, 'entry.id' => ['$in' => $exactRefIds]]]]);
+            if ($claim->getMatchedCount() > 0) {
+                break;
+            }
+            if ($attempt >= self::STAMPED_ATTEMPTS) {
+                throw new ConstrainedWriteMissedException(sprintf("The copy of '%s' on a target of %s changed %d times while it was written: not written.", $method, $collection->getCollectionName(), $attempt));
+            }
+        }
+
+        $own = ['$and' => [$exact, self::entryIs($method, $refIds, $claimed)]];
+        $touched = $touch === [] ? [] : $grammar->prepareFieldsForQuery($touch);
+        if ($copy !== null && $isEM) {
+            $collection->updateOne(['$and' => [$own, [$method => null]]], ['$set' => [$method => []]], $options);
+            $collection->updateOne(['$and' => [$own, [$method => ['$ne' => null]]]], ['$set' => [$method.'.$[copy]' => $copy] + $touched], $options + ['arrayFilters' => [['copy.ref_id' => ['$in' => $exactRefIds]]]]);
+            $collection->updateOne(['$and' => [$own, [$method.'.ref_id' => ['$nin' => $exactRefIds]]]], ['$push' => [$method => $copy]], $options);
+        } elseif ($copy !== null) {
+            $collection->updateOne($own, ['$set' => [$method => $copy] + $touched], $options);
+        } else {
+            $holds = ['$and' => [$own, [$method.'.ref_id' => ['$in' => $exactRefIds]]]];
+            $collection->updateOne($holds, $isEM ? ['$pull' => [$method => ['ref_id' => ['$in' => $exactRefIds]]]] + ($touched === [] ? [] : ['$set' => $touched]) : ['$set' => [$method => null] + $touched], $options);
+        }
+
+        return 1;
+    }
+
+    /**
+     * The aggregation expression of the entry of the source $refIds in $method (missing when the target holds none).
+     *
+     * @param  list<int|string|ObjectId>  $refIds
+     * @return array<string, mixed>
+     */
+    private static function entryExpression(string $method, array $refIds): array
+    {
+        return ['$arrayElemAt' => [['$filter' => [
+            'input' => ['$ifNull' => ['$'.MDModel::SYNC_REFS, []]],
+            'as' => 'entry',
+            'cond' => self::isEntryOf('$$entry', $method, $refIds),
+        ]], 0]];
+    }
+
+    /**
+     * Whether the entry $variable is the one of the source $refIds in $method.
+     *
+     * @param  list<int|string|ObjectId>  $refIds
+     * @return array<string, mixed>
+     */
+    private static function isEntryOf(string $variable, string $method, array $refIds): array
+    {
+        return ['$and' => [['$eq' => [$variable.'.m', ['$literal' => $method]]], self::isRefIdOf($variable.'.id', $refIds)]];
+    }
+
+    /**
+     * A query condition: the stored entry of the source is exactly $entry.
+     *
+     * @param  list<int|string|ObjectId>  $refIds
+     * @param  array<string, mixed>  $entry
+     * @return array<string, mixed>
+     */
+    private static function entryIs(string $method, array $refIds, array $entry): array
+    {
+        return ['$expr' => ['$eq' => [self::entryExpression($method, $refIds), ['$literal' => $entry]]]];
+    }
+
+    /**
+     * SyncStamp::allows() as an aggregation expression on the variable $$entry.
+     *
+     * @return array<string, mixed>|bool
+     */
+    private static function allowedExpression(SyncStamp $stamp): array|bool
+    {
+        if ($stamp->state === SyncStamp::DELETED) {
+            return true;
+        }
+        $epoch = ['$literal' => $stamp->epoch];
+        $revision = ['$literal' => $stamp->revision];
+
+        return ['$or' => [
+            ['$eq' => [['$type' => '$$entry'], 'missing']],
+            ['$and' => [
+                ['$not' => [['$in' => [$epoch, ['$ifNull' => ['$$entry.d', []]]]]]],
+                ['$or' => [
+                    ['$ne' => ['$$entry.e', $epoch]],
+                    ['$and' => [['$eq' => ['$$entry.s', SyncStamp::REMOVED]], [$stamp->state === SyncStamp::PRESENT ? '$lt' : '$lte' => ['$$entry.r', $revision]]]],
+                    ['$and' => [['$not' => [['$in' => ['$$entry.s', [SyncStamp::REMOVED, SyncStamp::DELETED]]]]], ['$lte' => ['$$entry.r', $revision]]]],
+                ]],
+            ]],
+        ]];
+    }
+
+    /**
+     * SyncStamp::entryFor() as an aggregation expression on the variable $$entry.
+     *
+     * @return array<string, mixed>
+     */
+    private static function newEntryExpression(SyncStamp $stamp, string $method, int|string $refId): array
+    {
+        $missing = ['$eq' => [['$type' => '$$entry'], 'missing']];
+        $deleted = $stamp->state === SyncStamp::DELETED;
+        $epoch = $deleted ? ['$cond' => [$missing, ['$literal' => $stamp->epoch], '$$entry.e']] : ['$literal' => $stamp->epoch];
+        // the incarnations listed as deleted, with the one of the entry when it is deleted and another one writes
+        $dead = ['$concatArrays' => [
+            ['$ifNull' => ['$$entry.d', []]],
+            ['$cond' => [['$and' => [['$eq' => ['$$entry.s', SyncStamp::DELETED]], ['$ne' => ['$$entry.e', $epoch]]]], ['$$entry.e'], []]],
+        ]];
+
+        return [
+            'm' => ['$literal' => $method],
+            'id' => ['$literal' => $refId],
+            'r' => $deleted ? ['$cond' => [$missing, ['$literal' => $stamp->revision], '$$entry.r']] : ['$literal' => $stamp->revision],
+            'e' => $epoch,
+            's' => ['$literal' => $stamp->state],
+            'd' => ['$let' => ['vars' => ['dead' => $dead], 'in' => ['$cond' => [['$gt' => [['$size' => '$$dead'], 0]], '$$dead', '$$REMOVE']]]],
+        ];
     }
 
     /**

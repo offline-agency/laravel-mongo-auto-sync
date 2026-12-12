@@ -7,6 +7,7 @@ use Mockery\Adapter\Phpunit\MockeryPHPUnitIntegration;
 use MongoDB\Laravel\MongoDBServiceProvider;
 use OfflineAgency\MongoAutoSync\Helpers\IdBatch;
 use OfflineAgency\MongoAutoSync\MongoAutoSyncServiceProvider;
+use OfflineAgency\MongoAutoSync\Relationships\TargetWriter;
 use Orchestra\Testbench\TestCase as BaseTestCase;
 use Tests\Models\AnaPfxSource;
 use Tests\Models\AnaPfxTarget;
@@ -37,6 +38,7 @@ abstract class TestCase extends BaseTestCase
     private static function resetStaticState(): void
     {
         IdBatch::flushCollations();
+        TargetWriter::$beforeClaim = null;
         AnaPfxSource::$testConnection = AnaPfxTarget::$testConnection = null;
         AnaTarget::$scope = WrtSource::$scope = WrtTarget::$scope = WrtChild::$scope = null;
         WrtParent::$childrenScope = WrtParent::$singleScope = null;

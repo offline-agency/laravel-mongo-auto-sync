@@ -23,6 +23,7 @@ The site https://docs.offlineagency.com/laravel-mongo-auto-sync/ documents **3.x
 | Disabling target sync for one operation (`sync_targets`, `withoutTargetSync()`, `destroyWithSync(false)`) | [README](../../README.md#disabling-target-sync-for-one-operation) |
 | Referenced relationships (`HasOne` / `HasMany`): ownership, revisions, client ids, transactions | [referenced-relationships.md](../referenced-relationships.md) |
 | Connections and tenant databases (`SyncContext`, `context_resolver`) | [tenancy.md](../tenancy.md) |
+| Concurrent writers of a source: stale-write protection of target copies, what is and is not guaranteed (Unreleased) | [concurrency.md](concurrency.md) |
 
 ## Console commands
 

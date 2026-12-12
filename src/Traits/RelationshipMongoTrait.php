@@ -16,8 +16,10 @@ use OfflineAgency\MongoAutoSync\Exceptions\MongoAutoSyncException;
 use OfflineAgency\MongoAutoSync\Exceptions\ReferencedConflictException;
 use OfflineAgency\MongoAutoSync\Helpers\SyncHelper;
 use OfflineAgency\MongoAutoSync\Http\Models\MDModel;
+use OfflineAgency\MongoAutoSync\Jobs\SyncTargetJob;
 use OfflineAgency\MongoAutoSync\Relationships\ReferencedWritePlan;
 use OfflineAgency\MongoAutoSync\Relationships\ReferencedWritePlanner;
+use OfflineAgency\MongoAutoSync\Relationships\SyncStamp;
 use OfflineAgency\MongoAutoSync\Relationships\TargetWriter;
 use stdClass;
 
@@ -83,7 +85,11 @@ trait RelationshipMongoTrait
                 if ($hasTarget) {
                     // the stored references: the copies to clean are on the targets the document points at now,
                     // not on those of an in-memory value (a cancelled attempt, an unsaved change)
-                    $targetWrites[] = $this->planTargetWrites($method, $relation, $objs, $hasKey ? SyncHelper::refIds($this->getRawOriginal($method)) : []);
+                    $write = $this->planTargetWrites($method, $relation, $objs, $hasKey ? SyncHelper::refIds($this->getRawOriginal($method)) : []);
+                    // none with background sync or target sync disabled
+                    if ($write['targetModel'] !== null) {
+                        $targetWrites[] = [$write['targetModel'], $write];
+                    }
                 }
                 if ($hasKey) {
                     $this->buildEmbeddedRelationship($request, $objs, $type, $model, $method, $event, $is_EO, $is_EM, $options);
@@ -105,8 +111,10 @@ trait RelationshipMongoTrait
 
         if ($targetWrites !== []) {
             $this->setMiniModels(); // the mini models of the saved document (a new document has its key now)
-            foreach ($targetWrites as $write) {
-                $this->writeTargets($write);
+            // the revision this save wrote, read once for every relation (the stamp of the copies)
+            $stamp = $this->savedSyncStamp();
+            foreach ($targetWrites as [$targetModel, $write]) {
+                $this->writeTargets($targetModel, $write, $stamp);
             }
         }
 
@@ -150,7 +158,7 @@ trait RelationshipMongoTrait
      * @param  array<string, mixed>  $relation
      * @param  list<object|null>  $objs
      * @param  list<int|string>  $stored  the references stored before the write
-     * @return array{methodOnTarget: string, modelOnTarget: string, isEO: bool, isEM: bool, targetModel: MDModel|null, upserts: list<mixed>, removals: list<int|string>}
+     * @return array{method: string, relation: array<string, mixed>, methodOnTarget: string, modelOnTarget: string, isEO: bool, isEM: bool, targetModel: MDModel|null, upserts: list<mixed>, removals: list<int|string>}
      *
      * @throws MongoAutoSyncException
      */
@@ -158,6 +166,8 @@ trait RelationshipMongoTrait
     {
         $typeOnTarget = Arr::get($relation, 'typeOnTarget', 'EmbedsMany');
         $write = [
+            'method' => $method,
+            'relation' => $relation,
             'methodOnTarget' => SyncHelper::toString($relation['methodOnTarget']),
             'modelOnTarget' => SyncHelper::toString($relation['modelOnTarget']),
             'isEO' => SyncHelper::is_EO($typeOnTarget),
@@ -189,22 +199,26 @@ trait RelationshipMongoTrait
 
     /**
      * Write the copies planned by planTargetWrites(), once the document is saved: the targets are looked up now,
-     * through their scopes, then cleaned and upserted.
+     * through their scopes, then cleaned and upserted, stamped with the revision this instance saved ($stamp, see
+     * savedSyncStamp()). Without a stamp (another write of the source came between the save and now), the copies of
+     * the stored state are written instead, as the background job writes them.
      *
-     * @param  array{methodOnTarget: string, modelOnTarget: string, isEO: bool, isEM: bool, targetModel: MDModel|null, upserts: list<mixed>, removals: list<int|string>}  $write
+     * @param  array{method: string, relation: array<string, mixed>, methodOnTarget: string, modelOnTarget: string, isEO: bool, isEM: bool, targetModel: MDModel|null, upserts: list<mixed>, removals: list<int|string>}  $write
      *
      * @throws MongoAutoSyncException
      */
-    private function writeTargets(array $write): void
+    private function writeTargets(MDModel $targetModel, array $write, ?SyncStamp $stamp): void
     {
-        $targetModel = $write['targetModel'];
-        if ($targetModel === null) {
+        if ($stamp === null) {
+            $upserts = array_values(array_filter($write['upserts'], fn (mixed $id) => is_int($id) || is_string($id)));
+            SyncTargetJob::syncStoredSource(static::class, SyncHelper::storedKey($this), SyncStamp::epochOf($this->getAttributes()[MDModel::SYNC_EPOCH] ?? null), $write['method'], $write['relation'], $upserts, $write['removals'], [], $this->getTargetAdditionalData(), SyncContext::connectionName($this), false);
+
             return;
         }
-        TargetWriter::remove($targetModel, TargetWriter::find($targetModel, $write['removals']), $write['methodOnTarget'], $this->getId(), $write['isEO'], $write['isEM']);
+        TargetWriter::remove($targetModel, TargetWriter::find($targetModel, $write['removals']), $write['methodOnTarget'], $this->getId(), $write['isEO'], $write['isEM'], new SyncStamp($stamp->revision, $stamp->epoch, SyncStamp::REMOVED));
         $upserts = TargetWriter::find($targetModel, $write['upserts']);
         if ($upserts !== []) {
-            TargetWriter::upsert($targetModel, $upserts, $write['methodOnTarget'], $this->getEmbedModel($write['modelOnTarget'])->getAttributes(), $write['isEM']);
+            TargetWriter::upsert($targetModel, $upserts, $write['methodOnTarget'], $this->getEmbedModel($write['modelOnTarget'])->getAttributes(), $write['isEM'], $stamp);
         }
     }
 
@@ -291,7 +305,10 @@ trait RelationshipMongoTrait
 
         if ($hasTarget) {
             $relation = ['modelTarget' => $modelTarget, 'methodOnTarget' => $methodOnTarget, 'modelOnTarget' => $modelOnTarget, 'typeOnTarget' => $is_EO_target ? 'EmbedsOne' : ($is_EM_target ? 'EmbedsMany' : '')];
-            $this->writeTargets($this->planTargetWrites($method, $relation, [$obj], []));
+            $write = $this->planTargetWrites($method, $relation, [$obj], []);
+            if ($write['targetModel'] !== null) {
+                $this->writeTargets($write['targetModel'], $write, $this->savedSyncStamp());
+            }
         }
     }
 
