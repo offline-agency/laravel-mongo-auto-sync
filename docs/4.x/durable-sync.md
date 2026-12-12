@@ -39,6 +39,7 @@ Intent document (raw):
    It creates `mongo_sync_outbox_due`, `mongo_sync_outbox_lease` and `mongo_sync_outbox_retention` (context + status + `next_attempt_at` / `lease_expires_at` / `expire_at`). Running it again is harmless. The collection itself is created by MongoDB on the first intent; create it beforehand (`db.createCollection('mongo_sync_outbox')`) if your deployment does not allow creating a collection inside a transaction.
 3. Deploy the worker (below), then turn the option on:
 
+   <!-- docs-check:skip-php -->
    ```php
    // config/laravel-mongo-auto-sync.php
    'use_background_sync' => true,

@@ -1,3 +1,5 @@
+> **Design, not implemented:** this document describes possible future behaviour, not what any 4.x release does. Current documentation: [docs/4.x/README.md](../4.x/README.md).
+
 # F09 – Durable delivery of target sync (design, pending approval)
 
 Status: **IMPLEMENTED (opt-in)** as `durable_sync => 'outbox'`, see [docs/4.x/durable-sync.md](../4.x/durable-sync.md). Differences from this design: a single `mongo-sync:outbox` command (worker, `--setup` for the indexes, `--requeue-dead`) instead of a relay plus a generated migration; the worker runs the job in its own process and marks the intent `done` after the target writes (no `publishing` / `published` states); one intent per relationship; F06 events are not emitted.

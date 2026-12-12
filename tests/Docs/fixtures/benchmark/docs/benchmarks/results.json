@@ -1,0 +1,9 @@
+{
+    "schema": 1,
+    "generated_at": "2026-12-01T10:00:00Z",
+    "environment": {"php": "8.5.0", "mongodb": "8.0"},
+    "scales": [
+        {"documents": 100, "operations": {"store": {"p50_ms": 1.234, "p95_ms": 2.5}, "update": {"p50_ms": 10.005}}},
+        {"documents": 1000, "throughput_ops_per_s": 812.4}
+    ]
+}

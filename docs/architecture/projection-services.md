@@ -1,3 +1,5 @@
+> **Design, not implemented:** this document describes possible future behaviour, not what any 4.x release does. Current documentation: [docs/4.x/README.md](../4.x/README.md).
+
 # F11 – Projection registry and transport-independent services (interface map, pending review)
 
 Status: **DESIGN_DELIVERED_PENDING_APPROVAL** for the public interfaces below. F12 commands, F14/F15 runs and the F20 MCP adapter are built on them; they are frozen here before implementation, as the program requires for invasive API changes.
