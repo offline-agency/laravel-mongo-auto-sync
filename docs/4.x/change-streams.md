@@ -69,7 +69,7 @@ a process supervisor that restarts it on `1` and alerts on `2`.
   `--reset` (which starts from now: writes between the failure and the reset are covered only by the analyse run).
 - **Loops**: only allowlisted source collections are watched; when a target collection is watched too (it is also
   a source), an update that changes nothing but fields the sync writes there (the `methodOnTarget` of a watched
-  relationship that targets it, `updated_at`) is skipped. Writes made by the package itself (`storeWithSync()`...)
+  relationship that targets it, `_sync_refs`, `updated_at`) is skipped. Writes made by the package itself (`storeWithSync()`...)
   are seen too and synced again (idempotent, but it doubles the target writes of those operations).
 - **Consistency**: eventual. Each event reloads the current source, so a burst of updates is applied in order and
   converges to the last state; between an external write and its event the targets are stale. Ordering across

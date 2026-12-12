@@ -121,6 +121,8 @@ final class ChangeStreamWorker
                 $collection = $target->getConnection()->getTablePrefix().$target->getTable();
                 if (isset($this->syncFields[$collection])) {
                     $this->syncFields[$collection][SyncHelper::toString($relation['methodOnTarget'])] = true;
+                    // the stamps of the copies (stale-write protection), written with them
+                    $this->syncFields[$collection][MDModel::SYNC_REFS] = true;
                 }
             }
         }

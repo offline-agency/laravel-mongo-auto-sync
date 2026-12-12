@@ -89,10 +89,11 @@ it('reads and writes the targets of a relation in one round trip each, whatever 
 
     $counts = wrtCountCommands(fn () => (new WrtSource)->storeWithSync(new Request, wrtCountPayload($targets, $targets[0])));
 
-    // one lookup and one update per relation (EmbedsMany 'targets', EmbedsOne 'main'), the insert, the fresh() read;
-    // the default collation of wrt_targets is read once per process (the next write reads it from the cache)
+    // one lookup and one update per relation (EmbedsMany 'targets', EmbedsOne 'main'), the insert, the read of the
+    // revision the insert wrote (the stamp of the copies), the fresh() read; the default collation of wrt_targets is
+    // read once per process (the next write reads it from the cache)
     expect($counts)->toBe([
-        'find wrt_sources' => 1,
+        'find wrt_sources' => 2,
         'find wrt_targets' => 2,
         'insert wrt_sources' => 1,
         'listCollections wrt_targets' => 1,
@@ -110,9 +111,10 @@ it('cleans the targets an update leaves with one lookup and one update', functio
 
     $counts = wrtCountCommands(fn () => $source->updateWithSync(new Request, wrtCountPayload([$t2, $t4], null)));
 
-    // EmbedsMany: lookup of the targets to upsert, of the targets to clean, one $pull, one upsert; the update; fresh()
+    // EmbedsMany: lookup of the targets to upsert, of the targets to clean, one $pull, one upsert; the update, the
+    // read of its revision; fresh()
     expect($counts)->toBe([
-        'find wrt_sources' => 1,
+        'find wrt_sources' => 2,
         'find wrt_targets' => 2,
         'update wrt_sources' => 1,
         'update wrt_targets' => 2,
@@ -130,7 +132,7 @@ it('looks the targets up one by one when the target scope selects a window', fun
     $counts = wrtCountCommands(fn () => (new WrtSource)->storeWithSync(new Request, wrtCountPayload($targets, null)));
 
     expect($counts)->toBe([
-        'find wrt_sources' => 1,
+        'find wrt_sources' => 2,
         'find wrt_targets' => 3,
         'insert wrt_sources' => 1,
         'update wrt_targets' => 1,
