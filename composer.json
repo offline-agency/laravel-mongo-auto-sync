@@ -65,7 +65,8 @@
         "test:coverage": "vendor/bin/pest --coverage",
         "lint": "vendor/bin/pint",
         "lint:check": "vendor/bin/pint --test",
-        "stan": "vendor/bin/phpstan analyse"
+        "stan": "vendor/bin/phpstan analyse",
+        "docs:llms": "@php bin/build-llms.php"
     },
     "config": {
         "preferred-install": "dist",
