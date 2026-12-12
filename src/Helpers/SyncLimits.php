@@ -11,7 +11,6 @@ use MongoDB\Laravel\Connection as MongoConnection;
 use OfflineAgency\MongoAutoSync\Exceptions\InvalidConfigurationException;
 use OfflineAgency\MongoAutoSync\Exceptions\SyncLimitExceededException;
 use OfflineAgency\MongoAutoSync\Http\Models\MDModel;
-use OfflineAgency\MongoAutoSync\Jobs\SyncTargetJob;
 
 /**
  * The opt-in growth limits of the `limits` configuration, checked before the first write they guard:
@@ -172,31 +171,35 @@ final class SyncLimits
      * The limits of a SyncTargetJob, checked before its first write: the targets that receive the copy, then whether
      * they fit it (the mini model is built from the stored source as the job builds it).
      *
+     * @param  class-string<MDModel>  $sourceClass
+     * @param  array<string, mixed>  $relation
+     * @param  array<string, mixed>  $requestData
+     * @param  array<string, mixed>  $targetAdditionalData
      * @param  list<int|string>  $upsertIds
      *
      * @throws InvalidConfigurationException
      * @throws SyncLimitExceededException
      */
-    public static function assertJobWithinLimits(SyncTargetJob $job, ?MDModel $source, MDModel $targetModel, array $upsertIds): void
+    public static function assertJobWithinLimits(string $sourceClass, int|string $sourceId, string $method, array $relation, array $requestData, array $targetAdditionalData, ?MDModel $source, MDModel $targetModel, array $upsertIds): void
     {
         if ($source === null || $upsertIds === []) {
             return;
         }
-        self::assertTargetsPerWrite($job->sourceClass, $job->method, count($upsertIds));
-        $isEM = SyncHelper::is_EM(Arr::get($job->relation, 'typeOnTarget', 'EmbedsMany'));
+        self::assertTargetsPerWrite($sourceClass, $method, count($upsertIds));
+        $isEM = SyncHelper::is_EM(Arr::get($relation, 'typeOnTarget', 'EmbedsMany'));
         if (($isEM ? self::limit('max_embedded_copies') : null) === null && self::limit('max_target_document_bytes') === null) {
             return;
         }
 
         $mini = clone $source;
         $request = new Request;
-        $request->merge($job->requestData);
+        $request->merge($requestData);
         $mini->setRequest($request, []);
-        $mini->setTargetAdditionalData($job->targetAdditionalData);
+        $mini->setTargetAdditionalData($targetAdditionalData);
         $mini->setMiniModels();
-        $attributes = $mini->getEmbedModel(SyncHelper::toString($job->relation['modelOnTarget'] ?? null))->getAttributes();
+        $attributes = $mini->getEmbedModel(SyncHelper::toString($relation['modelOnTarget'] ?? null))->getAttributes();
 
-        self::assertTargetsFit($targetModel, $upsertIds, SyncHelper::toString($job->relation['methodOnTarget'] ?? null), $attributes, $job->sourceId, $isEM);
+        self::assertTargetsFit($targetModel, $upsertIds, SyncHelper::toString($relation['methodOnTarget'] ?? null), $attributes, $sourceId, $isEM);
     }
 
     private static function int(mixed $value): int

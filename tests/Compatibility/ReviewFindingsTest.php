@@ -78,6 +78,24 @@ test('a referenced relationship id that is not a plain id is rejected before any
     expect(DB::table('ref_books')->count())->toBe(0);
 });
 
+test('a payload key is quoted in the message of a rejected referenced document, so it cannot forge a log line', function (string $key, string $message) {
+    $thrown = null;
+    try {
+        (new RefAuthor)->storeWithSync(new Request, ['name' => 'a', 'books' => json_encode([[$key => 'x']]), 'profile' => '[]']);
+    } catch (InvalidRequestException $e) {
+        $thrown = $e->getMessage();
+    }
+
+    expect($thrown)->toBe($message)
+        ->and(preg_match('/[\x00-\x1F\x7F]/', (string) $thrown))->toBe(0)
+        ->and(DB::table('ref_authors')->count())->toBe(0);
+})->with([
+    'a plain field name, as before' => ['is_admin', "Field 'is_admin' is not writable in relationship 'books'."],
+    'line breaks (S4)' => ["title\n[2026-01-01] production.CRITICAL: forged", 'Field "title\n[2026-01-01] production.CRITICAL: forged" is not writable in relationship \'books\'.'],
+    'quotes and non-ASCII characters' => ["a'b\u{2028}\u{e9}", 'Field "a\'b'.'\u2028\u00e9'.'" is not writable in relationship \'books\'.'],
+    'a long key, truncated' => [str_repeat('k', 70)."\r", 'Field "'.str_repeat('k', 64).'"... is not writable in relationship \'books\'.'],
+]);
+
 test('configuration and request errors do not include payload or request content', function () {
     try {
         (new SubItem)->storeWithSync(new Request(['password' => REVIEW_SECRET]), ['text' => 'x', 'code' => 'c', 'href' => 'h', 'navigation' => json_encode([['text' => REVIEW_SECRET]])]);

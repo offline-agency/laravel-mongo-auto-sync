@@ -92,7 +92,8 @@ function conQuickstartRequest(string $marker, string $method, array $ids): Reque
 }
 
 /**
- * The stored document as the README shows it: ObjectIds as strings, without the timestamps.
+ * The stored document as the README shows it: ObjectIds as strings, without the timestamps and the sync bookkeeping
+ * fields (revision, incarnation, copy stamps).
  *
  * @return array<string, mixed>
  */
@@ -103,7 +104,7 @@ function conQuickstartStored(string $collection, string $id): array
         ['typeMap' => ['root' => 'array', 'document' => 'array', 'array' => 'array']],
     );
     expect($document)->toBeArray();
-    unset($document['created_at'], $document['updated_at']);
+    unset($document['created_at'], $document['updated_at'], $document['_sync_revision'], $document['_sync_epoch'], $document['_sync_refs']);
 
     $normalise = function (mixed $value) use (&$normalise): mixed {
         return match (true) {

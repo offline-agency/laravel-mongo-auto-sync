@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Log;
 use MongoDB\Laravel\Connection as MongoConnection;
+use OfflineAgency\MongoAutoSync\Context\SyncContext;
 use OfflineAgency\MongoAutoSync\Eloquent\Builder;
 use OfflineAgency\MongoAutoSync\Exceptions\InvalidConfigurationException;
 use OfflineAgency\MongoAutoSync\Exceptions\InvalidRequestException;
@@ -19,6 +20,7 @@ use OfflineAgency\MongoAutoSync\Http\Models\MDModel;
 use OfflineAgency\MongoAutoSync\Jobs\SyncTargetJob;
 use OfflineAgency\MongoAutoSync\Observers\MongoAutoSyncObserver;
 use OfflineAgency\MongoAutoSync\Relationships\ReferencedWritePlanner;
+use OfflineAgency\MongoAutoSync\Relationships\SyncStamp;
 use RuntimeException;
 use stdClass;
 use Throwable;
@@ -266,13 +268,73 @@ trait MainMongoTrait
             if ($this->writeConstraints !== []) {
                 // the write itself is the check: matching no document throws before the "after" events fire
                 $query->requireMatch();
-            } elseif (array_key_exists(MDModel::SYNC_REVISION, $this->getOriginal())) {
-                // a document with a revision gets a new one on every write, wherever it is written from
+            } elseif (array_key_exists(MDModel::SYNC_REVISION, $this->getOriginal()) || $this->isSyncSource()) {
+                // a document with a revision, or a source of target sync (whose copies are stamped with it, a
+                // document written before 4.2 included), gets a new one on every write, wherever it is written from
                 $query->incrementRevision();
             }
         }
 
         return $query;
+    }
+
+    /**
+     * Whether this model is a source of target sync: an EmbedsOne / EmbedsMany relationship with a target. Its
+     * documents carry a revision (MDModel::SYNC_REVISION, 1 on insert, incremented by every write through the
+     * model) and an incarnation (MDModel::SYNC_EPOCH, set on insert), which stamp the copies written on its targets
+     * (see docs/4.x/concurrency.md).
+     */
+    public function isSyncSource(): bool
+    {
+        $relations = $this->mongoRelation ?? [];
+        foreach (is_array($relations) ? $relations : [] as $relation) {
+            if (is_array($relation) && SyncHelper::hasTarget(SyncHelper::attributes($relation)) && (SyncHelper::is_EO($relation['type'] ?? null) || SyncHelper::is_EM($relation['type'] ?? null))) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * {@inheritdoc}
+     *
+     * A source of target sync is inserted with its first revision and a new incarnation (see isSyncSource()).
+     *
+     * @param  EloquentBuilder<static>  $query
+     * @return bool
+     */
+    protected function performInsert(EloquentBuilder $query)
+    {
+        if ($this->isSyncSource()) {
+            $attributes = $this->getAttributes();
+            if (! is_int($attributes[MDModel::SYNC_REVISION] ?? null)) {
+                $this->setAttribute(MDModel::SYNC_REVISION, 1);
+            }
+            if (SyncStamp::epochOf($attributes[MDModel::SYNC_EPOCH] ?? null) === null) {
+                $this->setAttribute(MDModel::SYNC_EPOCH, SyncStamp::newEpoch());
+            }
+        }
+
+        return parent::performInsert($query);
+    }
+
+    /**
+     * The stamp of the state this instance just saved, for its target writes: null when the stored document no longer
+     * holds the revision this instance holds (another write of the source came in between: its stored state, not this
+     * instance, is what the targets must get) or no longer exists.
+     */
+    public function savedSyncStamp(): ?SyncStamp
+    {
+        $key = SyncHelper::exactKey($this);
+        // @phpstan-ignore argument.type (laravel-mongodb's whereRaw() accepts a filter array)
+        $stored = $key === null ? null : $this->newQueryWithoutScopes()->toBase()->whereRaw(SyncHelper::exactIdFilter([$key]))->first([MDModel::SYNC_REVISION, MDModel::SYNC_EPOCH]);
+        $stored = is_object($stored) ? get_object_vars($stored) : $stored;
+        if (! is_array($stored) || ($stored[MDModel::SYNC_REVISION] ?? null) !== ($this->getAttributes()[MDModel::SYNC_REVISION] ?? null)) {
+            return null;
+        }
+
+        return SyncStamp::of($stored);
     }
 
     public function targetSyncEnabled(): bool
@@ -673,27 +735,59 @@ trait MainMongoTrait
         $this->pendingDeleteCascade = function () use ($relations, $deletesChildren) {
             foreach ($relations as $method => $relation) {
                 $type = $relation['type'];
-                if (SyncHelper::is_HM($type) || SyncHelper::is_HO($type)) {
-                    // referenced children follow their onParentDelete policy
-                    if ($deletesChildren[$method]) {
-                        $this->deleteReferencedObj($method, $relation);
-                    }
-
-                    continue;
-                }
-                if (SyncHelper::hasTarget($relation) && (SyncHelper::is_EO($type) || SyncHelper::is_EM($type))) {
-                    $typeOnTarget = Arr::get($relation, 'typeOnTarget', 'EmbedsMany');
-                    // Delete EmbedsMany or EmbedsOne on Target
-                    $this->deleteTargetObj($method, SyncHelper::toString($relation['modelTarget']), SyncHelper::toString($relation['methodOnTarget']), SyncHelper::is_EO($type), SyncHelper::is_EO($typeOnTarget), SyncHelper::is_EM($typeOnTarget));
+                // referenced children follow their onParentDelete policy
+                if ((SyncHelper::is_HM($type) || SyncHelper::is_HO($type)) && $deletesChildren[$method]) {
+                    $this->deleteReferencedObj($method, $relation);
                 }
             }
         };
 
         try {
-            return $this->delete() !== false;
+            $deleted = $this->delete() !== false;
         } finally {
             $this->pendingDeleteCascade = null;
         }
+        if ($deleted) {
+            $this->removeFromTargetsAfterDelete($relations);
+        }
+
+        return $deleted;
+    }
+
+    /**
+     * The target copies of a deleted document (synchronous path): written once the delete went through, from the
+     * stored state, as the background job writes them (SyncTargetJob::syncStoredSource()): a document that no longer
+     * exists leaves a deletion of its incarnation on its targets, so a stale writer that read it before the delete
+     * cannot add its copy back; a soft-deleted document (still stored, outside its scopes) leaves a removal at its
+     * revision. EmbedsOne targets are cleaned only with the clean_embeds_one_targets option (3.x behaviour without).
+     *
+     * @param  array<string, array<string, mixed>>  $relations
+     *
+     * @throws MongoAutoSyncException
+     */
+    private function removeFromTargetsAfterDelete(array $relations): void
+    {
+        if (! $this->targetSyncEnabled() || config('laravel-mongo-auto-sync.use_background_sync')) {
+            return;
+        }
+        foreach ($relations as $method => $relation) {
+            $type = $relation['type'] ?? null;
+            $targetIds = SyncHelper::refIds($this->getRawOriginal($method));
+            if (! SyncHelper::hasTarget($relation) || ! (SyncHelper::is_EO($type) || SyncHelper::is_EM($type)) || $targetIds === []) {
+                continue;
+            }
+            SyncTargetJob::syncStoredSource(static::class, SyncHelper::storedKey($this), SyncStamp::epochOf($this->getAttributes()[MDModel::SYNC_EPOCH] ?? null), $method, $relation, [], $targetIds, [], [], SyncContext::connectionName($this), self::cleansEmbedsOneTargets());
+        }
+    }
+
+    /**
+     * Whether the synchronous path removes the source from the EmbedsOne targets it stops referencing and when it is
+     * deleted, as the background path always does (config clean_embeds_one_targets; default false: the EmbedsOne
+     * copy stays, 3.x behaviour).
+     */
+    private static function cleansEmbedsOneTargets(): bool
+    {
+        return (bool) config('laravel-mongo-auto-sync.clean_embeds_one_targets', false);
     }
 
     /**
