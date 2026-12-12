@@ -238,6 +238,42 @@ it('removes the nested copies of a deleted source and keeps the other sources', 
         ->and(ntsArticleDoc($id))->toBeNull();
 })->with('nts paths');
 
+it('writes the nested copies of the stored state when a newer save lands between the save and the target writes', function () {
+    $categoryId = ntsInsertCategory();
+    $id = (string) ntsStore([$categoryId])->getKey();
+    DB::connection('mongodb')->getCollection('nts_categories')->updateOne(['_id' => new ObjectId($categoryId)], ['$set' => ntsNestedLayout($id, 'First')]);
+    $a = NtsArticle::findOrFail($id);
+    $b = NtsArticle::findOrFail($id);
+    $fired = false;
+    NtsArticle::saved(function (NtsArticle $saved) use (&$fired, $a, $b) {
+        if (! $fired && $saved === $a) {
+            $fired = true;
+            // B saves a newer state between the save of A and the target writes of A
+            $b->updateWithSync(new Request, ['name' => 'Newer'], ['request_type' => 'partial']);
+        }
+    });
+
+    $a->updateWithSync(new Request, ['name' => 'Older'], ['request_type' => 'partial']);
+
+    // A finds its revision overwritten and writes the stored state: the nested copies keep the newer name
+    $stored = ntsCategory($categoryId);
+    expect($fired)->toBeTrue()
+        ->and(ntsStrip(ntsNested($stored)))->toBe(ntsNestedLayout($id, 'Newer'))
+        ->and(ntsStrip($stored['articles']))->toBe([['ref_id' => $id, 'name' => 'Newer']]);
+});
+
+it('deletes a source that references no target without writing nested copies', function (bool $background) {
+    config()->set('laravel-mongo-auto-sync.use_background_sync', $background);
+    $categoryId = ntsInsertCategory(ntsNestedLayout('someone-else', 'Kept'));
+    $article = ntsStore([]);
+    $id = (string) $article->getKey();
+
+    $article->destroyWithSync();
+
+    expect(ntsArticleDoc($id))->toBeNull()
+        ->and(ntsNested(ntsCategory($categoryId)))->toBe(ntsNestedLayout('someone-else', 'Kept'));
+})->with('nts paths');
+
 it('moves: the target the source stops referencing loses its nested copies, the new one is refreshed', function (bool $background) {
     config()->set('laravel-mongo-auto-sync.use_background_sync', $background);
     $first = ntsInsertCategory();

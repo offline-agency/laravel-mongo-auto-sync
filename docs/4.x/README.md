@@ -14,6 +14,7 @@ The site https://docs.offlineagency.com/laravel-mongo-auto-sync/ documents **3.x
 | Configuration keys and environment variables | [README: Configuration](../../README.md#configuration) |
 | Upgrading from 3.x (driver, namespaces, removed methods, exceptions, full requests) | [UPGRADE-4.0.md](../../UPGRADE-4.0.md) |
 | Upgrading from 4.0 to 4.1 (dependency floors, scoped target writes, events, sampling, console commands) | [UPGRADE-4.1.md](../../UPGRADE-4.1.md) |
+| Upgrading from 4.1 to 4.2, Unreleased (revision fields, `clean_embeds_one_targets`, exception message of a non-writable field) | [UPGRADE-4.2.md](../../UPGRADE-4.2.md) |
 
 ## Embedded and referenced relationships
 
@@ -23,6 +24,7 @@ The site https://docs.offlineagency.com/laravel-mongo-auto-sync/ documents **3.x
 | Disabling target sync for one operation (`sync_targets`, `withoutTargetSync()`, `destroyWithSync(false)`) | [README](../../README.md#disabling-target-sync-for-one-operation) |
 | Referenced relationships (`HasOne` / `HasMany`): ownership, revisions, client ids, transactions | [referenced-relationships.md](../referenced-relationships.md) |
 | Connections and tenant databases (`SyncContext`, `context_resolver`) | [tenancy.md](../tenancy.md) |
+| Concurrent writers of a source: stale-write protection of target copies, what is and is not guaranteed (Unreleased) | [concurrency.md](concurrency.md) |
 | Declared nested targets (experimental, opt-in): copies kept inside the embedded documents of a target | [nested-targets.md](nested-targets.md) |
 
 ## Console commands
@@ -43,7 +45,7 @@ The site https://docs.offlineagency.com/laravel-mongo-auto-sync/ documents **3.x
 
 These documents are designs pending approval: they describe possible future behaviour, not what 4.0 does.
 
-- [Stale-write protection for projections (F03)](../architecture/stale-write-protection.md)
+- [Stale-write protection for projections (F03)](../architecture/stale-write-protection.md): implemented, with changes, in the Unreleased version, see [concurrency.md](concurrency.md)
 - [Durable delivery of target sync (F09)](../architecture/durable-sync-delivery.md)
 - [Recursive target synchronisation (F10)](../architecture/recursive-target-sync.md)
 - [Projection registry and services (F11)](../architecture/projection-services.md)
