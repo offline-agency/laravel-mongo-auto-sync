@@ -17,6 +17,7 @@ Evidence: **REPRODUCED** (observed with a test or probe; probes kept outside the
 | H | P3 | Reproducible benchmark (#44) | STATIC | `docs/44-benchmark` |
 | I | P3 | PHP 8.3 (#82) | STATIC | maintainer decision |
 | D-coalescing | — | Coalescing A -> B -> C | REPRODUCED: no defect | none |
+| F09 | P1 | Durable delivery of background sync (crash between the source write and the enqueue) | REPRODUCED (`tests/Outbox/DurableOutboxTest.php`), IMPLEMENTED opt-in ([durable-sync.md](../4.x/durable-sync.md)) | `feat/p1-durable-outbox` |
 | U | P2 | laravel-mongodb 5.11: deferred callbacks of a rolled-back `transaction()` run at the next commit | REPRODUCED | report upstream (mongodb/laravel-mongodb) |
 
 ## B. Concurrency (P1)

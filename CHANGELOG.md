@@ -3,6 +3,11 @@
 All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- Opt-in durable background sync (roadmap F09, [docs/4.x/durable-sync.md](docs/4.x/durable-sync.md)): `durable_sync => 'outbox'` records one outbox intent per relationship in the source's database, in the MongoDB transaction of the source write (plain `save()` / `delete()` of a model with targets included), instead of pushing `SyncTargetJob`; `php artisan mongo-sync:outbox` applies the intents at least once (atomic claim with a lease, acknowledgement by the lease owner only, exponential backoff, dead letters after `outbox.max_attempts`, pruning after `outbox.retention_days`, `--setup` for the indexes, `--requeue-dead`). A standalone server is refused with `DurableSyncException` before anything is written; `'outbox_best_effort'` accepts a non-atomic intent there. New config keys `durable_sync` and `outbox.*`, `SyncTargetJob::make()`. Off by default: nothing changes without the option.
+
 ## [4.1.0] - Unreleased
 
 Closes the gaps found in the review of 4.0. See [UPGRADE-4.1.md](UPGRADE-4.1.md) for the migration notes.

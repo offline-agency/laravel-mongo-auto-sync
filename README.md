@@ -326,7 +326,7 @@ Sending `"tags": "[]"` removes the post from the tag; `$post->destroyWithSync()`
 | `destroyWithSync()` and `EmbedsOne` inverses | the source stays in `EmbedsOne` inverses (3.x behaviour) | removed from `EmbedsMany` and `EmbedsOne` targets |
 | Concurrent writes of the same source | two concurrent requests can leave the older mini model on a target ([roadmap B](docs/compatibility/roadmap.md#b-concurrency-p1)) | two jobs of the same source are not ordered: the older mini model can win |
 | Nested targets (level > 1) | not synchronised | not synchronised |
-| Process crash after the source write | n/a (same request) | the owed job is lost: in-memory coalescing, no durable outbox ([design](docs/architecture/durable-sync-delivery.md)) |
+| Process crash after the source write | n/a (same request) | the owed job is lost (in-memory coalescing), unless the opt-in outbox is on: [durable background sync](docs/4.x/durable-sync.md) |
 | Repair | `mongo-sync:analyse`, `mongo-sync:sync-collection` | same |
 
 Every limit is listed with its workaround in the [Known issues of the CHANGELOG](CHANGELOG.md#known-issues) and in [UPGRADE-4.0.md](UPGRADE-4.0.md#5-background-sync-opt-in).
@@ -348,6 +348,7 @@ Available options:
 | `queue_connection` | `MONGO_AUTO_SYNC_QUEUE_CONNECTION` | `null` | Queue connection used by `SyncTargetJob` (`null` = the application default). |
 | `queue_name` | `MONGO_AUTO_SYNC_QUEUE_NAME` | `null` | Queue name used by `SyncTargetJob` (`null` = the connection default). |
 | `logging` | `MONGO_AUTO_SYNC_LOGGING` | `false` | Log `storeWithSync` / `updateWithSync` calls at `debug` level. |
+| `durable_sync` | `MONGO_AUTO_SYNC_DURABLE_SYNC` | `false` | `'outbox'`: background sync records transactional outbox intents applied by `mongo-sync:outbox` (replica set required); `'outbox_best_effort'` also runs on a standalone server without atomicity. See [durable-sync.md](docs/4.x/durable-sync.md) (`outbox.*` keys). |
 
 A full request must contain every relationship declared in `$mongoRelation` (send `null`, `""` or `"[]"` for an empty one), otherwise `InvalidRequestException` is thrown before anything is written: see [UPGRADE-4.0.md](UPGRADE-4.0.md#4-full-requests-must-contain-every-relationship-55). Partial requests are an option of the sync methods, not a config key: `$model->updateWithSync($request, $data, ['request_type' => 'partial'])`.
 
@@ -374,7 +375,7 @@ $subItem->withCoalescedTargetSync(function (SubItem $subItem) {
 });   // one job: the final navigation, and both previous ones to clean
 ```
 
-The grouping is kept in memory for the operation only: if the operation throws, the work already saved is still dispatched before the exception is rethrown, but a crash of the process loses it (durable delivery is a separate design, [docs/architecture/durable-sync-delivery.md](docs/architecture/durable-sync-delivery.md)).
+The grouping is kept in memory for the operation only: if the operation throws, the work already saved is still dispatched before the exception is rethrown, but a crash of the process loses it unless [durable background sync](docs/4.x/durable-sync.md) (opt-in outbox) is on.
 
 ### Target writes and model events
 
@@ -426,6 +427,13 @@ Dispatch a `SyncTargetJob` for every document of a model:
 php artisan mongo-sync:sync-collection "App\Models\Article"
 ```
 Since 4.1 the argument must be an instantiable Eloquent model class: any other class (or an unknown one) is rejected with an error and exit code `1` before anything is read or dispatched.
+
+### Outbox worker
+Apply the intents of [durable background sync](docs/4.x/durable-sync.md) (`durable_sync => 'outbox'`): claims them with a lease, runs their `SyncTargetJob`, retries with backoff, keeps dead letters and prunes applied intents.
+```bash
+php artisan mongo-sync:outbox --setup     # create the indexes once
+php artisan mongo-sync:outbox             # long-running worker (or --once from the scheduler)
+```
 
 ### Benchmark
 Measure insert, read, update and delete times for a model:

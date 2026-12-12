@@ -20,13 +20,14 @@ The site https://docs.offlineagency.com/laravel-mongo-auto-sync/ documents **3.x
 | Topic | Where |
 | --- | --- |
 | Background sync with `SyncTargetJob`: eventual consistency, coalescing, transactions | [README: Background sync](../../README.md#background-sync), [UPGRADE-4.0.md §5](../../UPGRADE-4.0.md#5-background-sync-opt-in) |
+| Durable background sync (opt-in transactional outbox, `mongo-sync:outbox` worker) | [durable-sync.md](durable-sync.md) |
 | Disabling target sync for one operation (`sync_targets`, `withoutTargetSync()`, `destroyWithSync(false)`) | [README](../../README.md#disabling-target-sync-for-one-operation) |
 | Referenced relationships (`HasOne` / `HasMany`): ownership, revisions, client ids, transactions | [referenced-relationships.md](../referenced-relationships.md) |
 | Connections and tenant databases (`SyncContext`, `context_resolver`) | [tenancy.md](../tenancy.md) |
 
 ## Console commands
 
-`mongo-sync:check-config`, `mongo-sync:analyse [--fix]`, `mongo-sync:sync-collection {model}`, `mongo-sync:benchmark {model} {count} [--force]`, `drop:collection {collection_name} [--force]`, `model-doc:generate`: [README: Console Commands](../../README.md#console-commands). Benchmark notes: [BENCHMARK.md](../../BENCHMARK.md).
+`mongo-sync:check-config`, `mongo-sync:analyse [--fix]`, `mongo-sync:outbox` ([durable-sync.md](durable-sync.md)), `mongo-sync:sync-collection {model}`, `mongo-sync:benchmark {model} {count} [--force]`, `drop:collection {collection_name} [--force]`, `model-doc:generate`: [README: Console Commands](../../README.md#console-commands). Benchmark notes: [BENCHMARK.md](../../BENCHMARK.md).
 
 ## Limits, compatibility and status
 
@@ -43,7 +44,7 @@ The site https://docs.offlineagency.com/laravel-mongo-auto-sync/ documents **3.x
 These documents are designs pending approval: they describe possible future behaviour, not what 4.0 does.
 
 - [Stale-write protection for projections (F03)](../architecture/stale-write-protection.md)
-- [Durable delivery of target sync (F09)](../architecture/durable-sync-delivery.md)
+- [Durable delivery of target sync (F09)](../architecture/durable-sync-delivery.md): implemented as an opt-in outbox, see [durable-sync.md](durable-sync.md)
 - [Recursive target synchronisation (F10)](../architecture/recursive-target-sync.md)
 - [Projection registry and services (F11)](../architecture/projection-services.md)
 - [External-write change-stream adapter (F22)](../architecture/change-stream-adapter.md)
