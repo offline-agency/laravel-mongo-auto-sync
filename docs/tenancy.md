@@ -1,4 +1,4 @@
-# Database and tenant context
+# Database and tenant context for MongoDB sync (connections, tenant databases, queued jobs)
 
 Target sync resolves the source and its targets in the database the source lives in, on the synchronous path and in queued `SyncTargetJob`s, whatever the worker's default connection is.
 
@@ -69,5 +69,6 @@ Drain the queue with the previous release before deploying, in particular before
 ## Limits
 
 - Correct-context resolution is not a distributed transaction: a source and a target on two different connections are written independently.
-- Deduplication, locking and ordering keys are not implemented by this package version; when they are (stale-write protection, dispatch coalescence), they include the context.
+- Dispatch coalescing is implemented (`withCoalescedTargetSync()`, which `storeWithSync()` / `updateWithSync()` use): the saves of **one model instance** during one operation produce at most one `SyncTargetJob` per relationship. The grouping is per instance, so it never merges sources of different connections or tenants, and each job carries the `SyncContext` of its source. It lives in memory for the operation only (no durable outbox, see [durable-sync-delivery.md](architecture/durable-sync-delivery.md)).
+- Cross-process deduplication, locking and ordering of jobs are not implemented: two jobs of the same source are not ordered (stale-write protection for projections is a design, [stale-write-protection.md](architecture/stale-write-protection.md)). Referenced children have their own revision check (`_sync_revision`), see [referenced-relationships.md](referenced-relationships.md).
 - The analyser (`mongo-sync:analyse`) scans the models' declared connections.

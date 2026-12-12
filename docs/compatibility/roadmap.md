@@ -6,13 +6,13 @@ Evidence: **REPRODUCED** (observed with a test or probe; probes kept outside the
 | ID | Priority | Topic | Evidence | Proposed PR |
 | --- | --- | --- | --- | --- |
 | B | P1 | Concurrent workers can write old values | REPRODUCED | `fix/sync-concurrency` |
-| C | P0 (F02) | Jobs ignore the data connection (tenants) | FIXED on `feat/f02-sync-context`, pending integration | `feat/f02-sync-context` |
-| A | **P0 – blocker for releasing 4.0** | Referenced relationships ownership (#46) | FIXED and included in develop (#93) | `feat/46-safe-referenced-writes` |
+| C | P0 (F02) | Jobs ignore the data connection (tenants) | FIXED, merged into `develop` (in PR #40) | `feat/f02-sync-context` |
+| A | **P0 – blocker for releasing 4.0** | Referenced relationships ownership (#46) | FIXED and included in develop (#93, #99, #106) | `feat/46-safe-referenced-writes` |
 | D-adapter | P2 | Package embedded relations vs laravel-mongodb relations | REPRODUCED | `refactor/embedded-relations-upstream` |
 | G | P2 | Growth limits (payload, fan-out, document size) | STATIC | `feat/sync-limits` |
 | R3 | P2 | Embedded increment events | REPRODUCED | part of D-adapter |
 | R7 | P3 | Dead `$dates` configuration | STATIC | `chore/dates-casts` |
-| E | P3 | Disable target sync per operation (#45/#47) | IMPLEMENTED, pending integration | `feat/45-target-sync-opt-out` |
+| E | P3 | Disable target sync per operation (#45/#47) | IMPLEMENTED, merged into `develop` (#94) | `feat/45-target-sync-opt-out` |
 | F | P3 | Advanced analyser | STATIC | `feat/analyse-advanced` |
 | H | P3 | Reproducible benchmark (#44) | STATIC | `docs/44-benchmark` |
 | I | P3 | PHP 8.3 (#82) | STATIC | maintainer decision |
@@ -27,7 +27,7 @@ Evidence: **REPRODUCED** (observed with a test or probe; probes kept outside the
 
 ## C. Tenants and connections (P1)
 
-- **Status:** fixed on `feat/f02-sync-context` (`SyncContext`, `SyncContextResolver`, `tests/Context/SyncContextTest.php`, `docs/tenancy.md`). Reproduced again on `8aee971`: synchronously, a source on `tenant_b` wrote its target in the default database. The text below is the original analysis.
+- **Status:** fixed (`SyncContext`, `SyncContextResolver`, `tests/Context/SyncContextTest.php`, `docs/tenancy.md`) and included in `develop` / the PR #40 head (verified on `6088a1d`). Reproduced again on `8aee971` before the fix: synchronously, a source on `tenant_b` wrote its target in the default database. The text below is the original analysis.
 
 - Reproduced: a source saved on another connection (`setConnection('tenant2')`) dispatches a job that carries only class and id; the worker loads the source from the default connection, does not find it and only performs removals: the target is never updated, silently.
 - Proposal: carry the source connection name in the payload (`SyncTargetJob::$sourceConnection`, default null = model default), resolve source and targets on it, restore the previous default after exceptions; keep queue connection and data connection distinct. Tests: same id in two databases, worker with a different default connection, exception during the job.
@@ -35,7 +35,7 @@ Evidence: **REPRODUCED** (observed with a test or probe; probes kept outside the
 
 ## A. Referenced relationships ownership (#46, P0 – blocker for releasing 4.0)
 
-- **Status:** implemented on `feat/46-safe-referenced-writes` (`ReferencedWritePlanner`, `tests/Referenced/*`, `docs/referenced-relationships.md`); the release blocker stays until it is included in the PR #40 head. The text below is the original analysis.
+- **Status:** implemented (`ReferencedWritePlanner`, `tests/Referenced/*`, `docs/referenced-relationships.md`) and included in the PR #40 head through #93, #99 and #106 (verified on `6088a1d`). The text below is the original analysis.
 
 - The security review reproduced the take-over end to end: `storeWithSync()` of an attacker's author with `books=[{"id": "<victim book id>", "title": "stolen", "is_admin": true}]` renamed the victim's book, set `is_admin` and moved it to the attacker. This is 4.0 code (not in 3.x); it must be fixed, or referenced relationship sync disabled, before 4.0 is released.
 
@@ -64,7 +64,7 @@ Evidence: **REPRODUCED** (observed with a test or probe; probes kept outside the
 
 ## E. Disable target sync per operation (#45/#47, P3)
 
-- **Status:** implemented on `feat/45-target-sync-opt-out` (`withoutTargetSync()`, `sync_targets`); the proposal below is the original analysis.
+- **Status:** implemented (`withoutTargetSync()`, `sync_targets`) and merged into `develop` in #94; the proposal below is the original analysis.
 
 - Proposal: a scoped switch (`MDModel::withoutTargetSync(fn () => ...)`) that disables only the target sync (sync path and observer dispatch), not other model events; nesting-safe and restored after exceptions; tested with persistent workers.
 
@@ -74,7 +74,7 @@ Evidence: **REPRODUCED** (observed with a test or probe; probes kept outside the
 
 ## H. Benchmark (#44, P3)
 
-- Fixed (`fix/benchmark-command-data-loss`): `mongo-sync:benchmark` touched and deleted the first N documents of the collection, which could be existing data; it now works only on the documents it inserts, cleans up in `finally` and runs only in `local`/`testing` unless `--force`. Still open: run only on a dedicated database/collection, measure write response time and time to consistency separately (background sync), compare with MySQL on the same hardware, publish the reproducible script and raw results.
+- Fixed (#105, `fix/benchmark-command-data-loss`; SoftDeletes leftovers fixed in 4.1.0, unreleased): `mongo-sync:benchmark` touched and deleted the first N documents of the collection, which could be existing data; it now works only on the documents it inserts, cleans up in `finally` and runs only in `local`/`testing` unless `--force`. Still open: run only on a dedicated database/collection, measure write response time and time to consistency separately (background sync), compare with MySQL on the same hardware, publish the reproducible script and raw results.
 
 ## I. PHP 8.3 (#82, P3)
 

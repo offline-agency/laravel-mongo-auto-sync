@@ -1,10 +1,70 @@
-# Test matrix
+# Test matrix: verified PHP, Laravel and MongoDB combinations
+
+This file separates **current** evidence (the 4.0.0 release and the unreleased 4.1.0) from **HISTORICAL** evidence (October 2026 runs on older heads and older dependency floors). Historical rows are kept as a record: they do not describe the current constraints and must not be quoted as current support.
+
+## 4.0.0 release (`6088a1d` / merge `3a1fac8`) – CI run 48683094629 (2026-12-11)
+
+Run [48683094629](https://github.com/offline-agency/laravel-mongo-auto-sync/actions/runs/48683094629) on `6088a1dd482554b3c32d2d1ef0789df6057d2548`, conclusion `success`: every job passed (`Release` skipped, as on every non-`master` push). Numbers read from `gh run view 48683094629 --log` on 2026-12-11. They describe the 4.0.0 release: PR #40 was merged into `master` as `3a1fac8`, whose tree is identical to `6088a1d`. They **predate 4.1.0, described in the next section** (new tests, raised dependency floors).
+
+| Job / cell | PHP / ext-mongodb | Laravel | laravel-mongodb / mongodb/mongodb | Pest summary |
+| --- | --- | --- | --- | --- |
+| `tests` PHP 8.4 / 8.5 x Laravel 12 / 13 x MongoDB 7.0 / 8.0 (8 cells) | 8.4.28 or 8.5.13 / 2.5.8 | 12.77.0 (Testbench 10.13.0) or 13.46.0 (Testbench 11.3.1) | 5.13.1 / 2.5.2 | each cell: 591 passed, 16 skipped (1928 assertions) |
+| `tests` PHP 8.6 x Laravel 12 x MongoDB 7.0 / 8.0 (2 cells) | 8.6.0 / 2.5.8 | 12.77.0 | 5.13.1 / 2.5.2 | each cell: "605 deprecated, 2 risky (1928 assertions)", no failure. The deprecations come from Laravel 12 on PHP 8.6 (`spl_object_hash()` in `Illuminate/Container/Container.php`, `mb_split()` in `Illuminate/Support/Str.php`), not from the package; the 2 risky tests are in `tests/LoggingTest.php` (the log manager mock receives a `channel()` call when deprecations are logged) |
+| coverage cell (PHP 8.4 / Laravel 13 / MongoDB 8.0) | 8.4.28 / 2.5.8 | 13.46.0 | 5.13.1 / 2.5.2 | `--coverage --min=100`: Total 100.0 % (the log prints the percentage only) |
+| `reference` Laravel 12 / 13 | 8.4.28 | 12.77.0 / 13.46.0 | **5.12.2 / 2.5.0** (exact pins) | each: 591 passed, 16 skipped (1928 assertions) |
+| `lowest` (lowest-safe) Laravel 12 / 13 | 8.4 / **2.4.0** | 12.77.0 / 13.46.0 (`--prefer-lowest`; Composer's security blocking skipped the older releases) | 5.12.2 / 2.4.2 | each: 591 passed, 16 skipped (1928 assertions) |
+| `replica-set` MongoDB 8.0 | 8.4.28 | latest | latest | 606 passed, 1 skipped (1975 assertions); `tests/Compatibility/TransactionTest.php` 3 passed (7 assertions) |
+| `lint` (Pint), `static-analysis` (PHPStan max) | 8.4 | latest | latest | pass |
+
+PHP 8.6 + Laravel 13 is excluded from the matrix (no Pest release supports PHP 8.6 with Laravel 13).
+
+Locally on the same head (PHP 8.5.13 + Xdebug, ext-mongodb 2.5.2, Laravel 13.46.0, laravel-mongodb 5.13.1, single-node MongoDB replica set): 606 passed, 1 skipped (1975 assertions), lines 100.00 % (1774/1774), PHPStan max 0 errors, Pint clean.
+
+## 4.1.0 (unreleased, local runs)
+
+Every result in this section comes from **local runs** on the developer's machine, not from CI. 4.1.0 is not committed or pushed yet; the CI matrix has not run on it.
+
+Changes since 4.0.0, in four areas:
+- **sampling**: `getRandom()` / `getRandomRow()` sample on the server through the scoped query and return what `get()` returns (before/after query callbacks, custom builders) (`tests/SamplingTest.php`);
+- **analyse**: `mongo-sync:analyse` batches its target reads, with per-reference fallbacks (`tests/Console/AnalyseBatchingTest.php`);
+- **writes**: target writes select one twin and carry the target scopes, cancelled events cancel the whole operation, referenced relations honour their window and options, minimal `SyncTargetJob` payload, per-id reads for result-shaping or collated target scopes, chunked target reads and writes, single-document writes on Queryable Encryption collections (`tests/Writes*Test.php`);
+- **console and dependencies**: floors raised to `laravel/framework` ^12.77 | ^13.46 and `ext-mongodb` ^2.5.10 (first releases without published advisories on 2026-12-11; the CI `lowest` job now pins ext-mongodb 2.5.10), `drop:collection --force` guard, `mongo-sync:sync-collection` model validation, `mongo-sync:benchmark` cleanup on `SoftDeletes` models, executable README quickstart and documentation link checks.
+
+### Integrated change (local)
+
+| Check | Environment | Result |
+| --- | --- | --- |
+| Full suite with coverage (`--coverage --min=100`) | PHP 8.5.13, ext-mongodb 2.5.2, Laravel 13.46.0, laravel-mongodb 5.13.1, MongoDB 6.0.1 replica set | 917 passed, 1 skipped (standalone-only test), 3158 assertions, line coverage 100.0 % |
+| Transaction tests (`tests/Compatibility/TransactionTest.php`, `tests/Referenced/TransactionOptionTest.php`, `tests/Regression/SyncJobAfterCommitTest.php`) | PHP 8.5.13, ext-mongodb 2.5.2, Laravel 13.46.0, laravel-mongodb 5.13.1, MongoDB 6.0.1 replica set | 19 passed, 1 skipped (63 assertions) |
+| Full suite on a standalone server, final code, Docker matrix | PHP 8.4/8.5 × Laravel 12.77.0/13.46.0 × MongoDB 7.0.50/8.0.40 (Docker), laravel-mongodb 5.13.1; lowest (12.77.0/13.46.0, laravel-mongodb 5.12.2, mongodb/mongodb 2.4.2) and reference (laravel-mongodb 5.12.2, mongodb/mongodb 2.5.0) | each cell 868 passed, 50 skipped (transaction variants), 2938 assertions; PHP 8.6.0 × Laravel 12.77.0 × MongoDB 7.0/8.0: no failures, 916 deprecations from Laravel 12 (`spl_object_hash`, `mb_split`) and the 2 risky `LoggingTest` cases already present at 4.0.0; MongoDB 8.0 replica set: 917 passed, 1 skipped; ext-mongodb 2.5.10 (PHP 8.4.28, Docker, MongoDB 8.0 standalone, earlier round of this change): 715 passed, 39 skipped |
+| PHPStan max, Pint, `composer validate --strict`, `composer audit` | PHP 8.5.13 | PHPStan 0 errors (1 targeted `@phpstan-ignore` in `src/`, 5 at 4.0.0; no baseline), Pint clean, validate and audit clean |
+
+### Per-area runs before integration (local, each on `6088a1d` plus that area only)
+
+These numbers describe each area on its own and are superseded by the integrated run above.
+
+| Area | Environment | Result |
+| --- | --- | --- |
+| sampling | MongoDB 6.0 single-node replica set | 624 passed, 1 skipped (2092 assertions), lines 100.0 % |
+| analyse | single-node replica set | 622 passed, 1 skipped (2042 assertions), lines 100.0 % |
+| writes | single-node replica set | 699 passed, 1 skipped (2368 assertions), lines 100.0 %; standalone server: 662 passed, 38 skipped (2200 assertions) |
+| console and dependencies | PHP 8.5.13 + Xdebug, ext-mongodb 2.5.2, Laravel 13.46.0, laravel-mongodb 5.13.1, single-node replica set | 626 passed, 1 skipped (2118 assertions), lines 100.0 % (1782/1782); `TransactionTest.php` 3 passed, `TransactionOptionTest.php` 11 passed, 1 skipped (standalone-only case) |
+| console: lowest-safe Laravel 12 installed (`--prefer-lowest`: Laravel 12.77.0, laravel-mongodb 5.12.2, mongodb/mongodb 2.4.2, Testbench 10.0.0, Pest 3.8.5) | PHP 8.5.13, ext-mongodb 2.5.2, replica set | exit 0, 627 tests reported as deprecated (deprecations from Testbench 10.0.0 / symfony on PHP 8.5, 2118 assertions) |
+| console: dependency resolution + `composer audit --locked` (no install) | platform PHP 8.4 / 8.5 / 8.6, ext-mongodb 2.5.10 | Laravel 12 and 13 latest, `--prefer-lowest` and the 5.12.2 reference resolve with no advisory; PHP 8.6 + Laravel 13 does not resolve (excluded, as above) |
+
+Every area also reported PHPStan max with 0 errors and Pint clean on its own tree.
+
+Not yet run: the CI matrix on this change, and any run with ext-mongodb 2.5.10 (local extensions are 2.5.2 and 2.5.8).
+
+## HISTORICAL evidence (October 2026; superseded, kept as a record)
+
+Everything below was measured on older heads (`0c1bb44`, `52de868`, `f0d9d79`, …) with laravel-mongodb **5.11.0** and the dependency floors of that time (Laravel 12.69 / 13.30, ext-mongodb 2.4.0). Those floors are no longer accepted by `composer.json`: 5.11.0 and the Laravel releases below 12.77 / 13.46 have published security advisories, and so do ext-mongodb releases below 2.5.10.
 
 Results of the verification runs for branch `fix/upstream-compatibility` (A). Every profile ran in an isolated copy of the branch with its own MongoDB database; the resolved lock file, logs, exit codes, PHP/extension versions and MongoDB server version/topology of each profile are kept as verification artifacts outside the repository (no `composer.lock` is committed).
 
 Each profile ran: `composer validate --strict`, `composer audit`, `composer check-platform-reqs`, `vendor/bin/pest`, `vendor/bin/phpstan analyse --memory-limit=1G`, `vendor/bin/pint --test`, `git diff --check` (against `fix/pr-40-review`).
 
-## Executed (local, 2026-10-10, branch A at `0c1bb44`)
+### HISTORICAL – executed locally, 2026-10-10, branch A at `0c1bb44`
 
 | Profile | PHP / ext-mongodb | Laravel | laravel-mongodb | mongodb/mongodb | Testbench / Pest | MongoDB server | Pest | Static checks |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -24,7 +84,7 @@ The 3 skipped tests are the transaction tests (`tests/Compatibility/TransactionT
 
 Coverage (pcov, PHP 8.4, replica set, branch A at `0c1bb44`): **100.00 %** of lines (1342/1342), 335 tests passed (1127 assertions).
 
-## CI (`.github/workflows/build-ci.yml`)
+### HISTORICAL – CI jobs as configured in October 2026
 
 | Job | Cells | Blocking |
 | --- | --- | --- |
@@ -34,7 +94,7 @@ Coverage (pcov, PHP 8.4, replica set, branch A at `0c1bb44`): **100.00 %** of li
 | `lowest` | ext-mongodb 2.4.0 (checked), `--prefer-lowest`, Laravel 12 and 13, Pest only | yes |
 | `replica-set` | single-node rs0 on MongoDB 8.0; fails when the transaction tests are skipped or do not pass | yes |
 
-## Executed in CI only (not locally)
+### HISTORICAL – executed in CI only (not locally)
 
 Run [38046934757](https://github.com/offline-agency/laravel-mongo-auto-sync/actions/runs/38046934757) on `52de868`: all 17 checks pass (8 `tests` cells, `reference` L12/L13, `lowest` L12/L13 with ext-mongodb 2.4.0, `replica-set` with 335 passed and the 3 transaction tests passed, PHPStan, Pint). The first run on `c5a67db` failed in `reference`/`lowest` (`composer show` called with several packages) and in `replica-set` (ANSI colours broke the summary check); both were CI script defects, fixed in `52de868`.
 
@@ -44,7 +104,7 @@ Run [38046934757](https://github.com/offline-agency/laravel-mongo-auto-sync/acti
 | PHP 8.5 x Laravel 12 (MongoDB 7.0 and 8.0), PHP 8.5 x Laravel 13 x MongoDB 7.0 | CI `tests`, pass |
 | Lowest-safe on Laravel 12/13 (ext 2.4.0), reference on Laravel 12 | CI, pass (also run locally) |
 
-## PHPStan at the maximum level (`f0d9d79`)
+### HISTORICAL – PHPStan at the maximum level (`f0d9d79`)
 
 `phpstan.neon` is at `level: max` with no baseline. Static analysis was re-run with `vendor/bin/phpstan analyse --memory-limit=1G` on each head below and exits 0; the suite ran with coverage (pcov, PHP 8.4, MongoDB 8.0 replica set rs0):
 
@@ -58,6 +118,18 @@ Run [38046934757](https://github.com/offline-agency/laravel-mongo-auto-sync/acti
 CI run [38049066147](https://github.com/offline-agency/laravel-mongo-auto-sync/actions/runs/38049066147) on `f0d9d79`: all 17 checks pass (the B and C heads too). The per-profile rows at the top of this file were run locally on `c5a67db` and were not re-run locally after this change; their CI cells were.
 
 ## Not executed anywhere (no support is claimed from these cells)
+
+Updated on 2026-12-11 for the current matrix; the October list is kept below it.
+
+| Cell | Reason |
+| --- | --- |
+| Transactions on Laravel 12, on PHP 8.5 / 8.6, or on the lowest-safe stack | the `replica-set` job uses PHP 8.4 with the latest Laravel 13 only |
+| PHP 8.6 x Laravel 13 | not installable (Pest) |
+| ext-mongodb 2.5.10 (the new floor) | first run in CI after this change; locally the suite ran on 2.5.2 |
+| Replica set with MongoDB 7.0, multi-node replica set, sharded cluster | not run |
+| PHP 8.3 and lower | not supported (issue #82) |
+
+### HISTORICAL – not executed in October 2026
 
 | Cell | Reason |
 | --- | --- |
