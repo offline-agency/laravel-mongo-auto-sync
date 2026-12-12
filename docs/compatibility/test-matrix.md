@@ -54,7 +54,7 @@ These numbers describe each area on its own and are superseded by the integrated
 
 Every area also reported PHPStan max with 0 errors and Pint clean on its own tree.
 
-Not yet run: the CI matrix on this change, and any run with ext-mongodb 2.5.10 (local extensions are 2.5.2 and 2.5.8).
+CI run [48949894373](https://github.com/offline-agency/laravel-mongo-auto-sync/actions/runs/48949894373) on PR #108 (ext-mongodb 2.5.10 in every job): every job passed (PHP 8.4/8.5/8.6 × Laravel 12/13 × MongoDB 7.0/8.0, lowest-safe, reference, replica set with transactions, PHPStan, Pint; `Release` skipped on a non-`master` push).
 
 ## HISTORICAL evidence (October 2026; superseded, kept as a record)
 
