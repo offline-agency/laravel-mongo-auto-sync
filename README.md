@@ -348,6 +348,7 @@ Available options:
 | `queue_connection` | `MONGO_AUTO_SYNC_QUEUE_CONNECTION` | `null` | Queue connection used by `SyncTargetJob` (`null` = the application default). |
 | `queue_name` | `MONGO_AUTO_SYNC_QUEUE_NAME` | `null` | Queue name used by `SyncTargetJob` (`null` = the connection default). |
 | `logging` | `MONGO_AUTO_SYNC_LOGGING` | `false` | Log `storeWithSync` / `updateWithSync` calls at `debug` level. |
+| `limits.*` | | `null` (unlimited) | Opt-in growth limits checked before the first write: `max_relationship_items`, `max_targets_per_write`, `max_embedded_copies`, `max_target_document_bytes`. See the [operations runbook](docs/4.x/operations.md#growth-limits). |
 
 A full request must contain every relationship declared in `$mongoRelation` (send `null`, `""` or `"[]"` for an empty one), otherwise `InvalidRequestException` is thrown before anything is written: see [UPGRADE-4.0.md](UPGRADE-4.0.md#4-full-requests-must-contain-every-relationship-55). Partial requests are an option of the sync methods, not a config key: `$model->updateWithSync($request, $data, ['request_type' => 'partial'])`.
 
@@ -418,20 +419,21 @@ php artisan mongo-sync:analyse [--fix]
 - `--fix` treats the scanned document (the side holding the reference) as authoritative. A target whose `EmbedsOne` inverse already embeds another document is reported as a conflict and not repaired. The synchronous `updateWithSync()` does not clear `EmbedsOne` targets that a source stops referencing (3.x behaviour), so such stale copies appear as conflicts.
 - Class names are compared case-insensitively; a model that cannot be loaded, a namespace that matches no class in `model_path` and a malformed `other_models` are configuration errors.
 - Since 4.1 the sources are read with a cursor, in pages of up to 100 documents or 1000 references; the targets of a page are read with one query per chunk of up to 250 references (both stored forms of each id, at most ~512 kB of ids per query), and only their `_id` and back references are read. When the target model's query is not a plain filter (a global scope with `limit`, `skip`, sort, collation, projection, `let` or other find options, an `$expr` / `$where` / `$text` / geo filter, an aggregation or after-query callbacks), or when its Eloquent builder, its query builder or its `newCollection()` is customised, every reference is read on its own, as before, and the command prints `Per-reference reads for <target>: <reason>.`. A reference that matches an ObjectId/string twin pair is also read on its own. A collection or view created with a default collation (other than `simple`) is read one reference at a time too (`Per-reference reads for <target>: its collection has a default collation.`); the collation is read once per run with `listCollections`. With `--fix`, a target whose `EmbedsOne` inverse a repair of this run fills is claimed by that repair: a later source linking to it is reported as a conflict (`... which embeds <source> instead; not repaired.`), whatever the queue driver and whether the job already ran.
-- The scan is not a consistent snapshot, it does not compare embedded values and it does not look for orphan copies on the target side.
+- The scan is not a consistent snapshot. By default it does not compare embedded values nor look for orphan copies on the target side: `--deep` adds the stale, duplicate and orphan checks; `--dry-run`, `--remove-orphans`, `--model`, `--ids`, `--limit` and `--format=json` and the exit codes `2` (invalid options) and `3` (incomplete scan) are described in the [operations runbook](docs/4.x/operations.md#analyse-and-repair).
 
 ### Sync Collection
 Dispatch a `SyncTargetJob` for every document of a model:
 ```bash
 php artisan mongo-sync:sync-collection "App\Models\Article"
 ```
-Since 4.1 the argument must be an instantiable Eloquent model class: any other class (or an unknown one) is rejected with an error and exit code `1` before anything is read or dispatched.
+Since 4.1 the argument must be an instantiable Eloquent model class: any other class (or an unknown one) is rejected with an error and exit code `1` before anything is read or dispatched. `--dry-run` counts the jobs and dispatches nothing.
 
 ### Benchmark
-Measure insert, read, update and delete times for a model:
+A CRUD diagnostic (not a comparative benchmark, see [BENCHMARK.md](BENCHMARK.md)): times insert, a batched read, update and delete of documents it creates and removes:
 ```bash
-php artisan mongo-sync:benchmark "App\Models\Article" 100
+php artisan mongo-sync:benchmark "App\Models\Article" 100 [--payload=1024]
 ```
+The read is one query per chunk of up to 250 documents: its average is per query. `--payload` adds a filler field of that many bytes to each document (by default the documents hold only what the model sets on `save()`).
 It creates `count` documents with `save()`, reads, touches and deletes only those, and removes them at the end (also when an operation fails); existing documents are never read or changed. Since 4.1 the documents are identified by the exact `_id` of the run's successful insert commands (reads, the pinned update and delete of an `MDModel`, and the final cleanup use only that `_id`). On a `SoftDeletes` model the measured delete is the model's own (soft) delete, and the final cleanup physically removes the inserted documents, trashed ones included. The model must be stored in MongoDB and keyed by its document `_id` (`id` / `_id`); a model keyed by another field is refused with exit code 1. It runs only in the `local` and `testing` environments unless `--force` is passed.
 
 ### Drop Collection

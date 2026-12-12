@@ -26,7 +26,9 @@ The site https://docs.offlineagency.com/laravel-mongo-auto-sync/ documents **3.x
 
 ## Console commands
 
-`mongo-sync:check-config`, `mongo-sync:analyse [--fix]`, `mongo-sync:sync-collection {model}`, `mongo-sync:benchmark {model} {count} [--force]`, `drop:collection {collection_name} [--force]`, `model-doc:generate`: [README: Console Commands](../../README.md#console-commands). Benchmark notes: [BENCHMARK.md](../../BENCHMARK.md).
+`mongo-sync:check-config`, `mongo-sync:analyse [--fix] [--deep] [--dry-run] [--format=json]`, `mongo-sync:sync-collection {model} [--dry-run]`, `mongo-sync:benchmark {model} {count} [--payload=] [--force]`, `drop:collection {collection_name} [--force]`, `model-doc:generate`: [README: Console Commands](../../README.md#console-commands). Benchmark notes: [BENCHMARK.md](../../BENCHMARK.md).
+
+Operations runbook (growth limits, analyse and repair, exit codes): [operations.md](operations.md).
 
 ## Limits, compatibility and status
 
@@ -37,6 +39,8 @@ The site https://docs.offlineagency.com/laravel-mongo-auto-sync/ documents **3.x
 | Status of the issues addressed by 4.0 | [compatibility/issue-triage.md](../compatibility/issue-triage.md) |
 | Open proposals (concurrency, growth limits, benchmark, …) | [compatibility/roadmap.md](../compatibility/roadmap.md) |
 | Differences from `mongodb/laravel-mongodb` | [compatibility/upstream-map.md](../compatibility/upstream-map.md) |
+| Embedded relations compared with the native laravel-mongodb ones (supported and unsupported APIs) | [native-interoperability.md](native-interoperability.md) |
+| Growth limits (payload size, fan-out, copies, document size) | [operations.md](operations.md#growth-limits) |
 
 ## Designs not implemented in 4.0
 

@@ -3,6 +3,23 @@
 All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+Proposed as a minor release (4.2.0): every new behaviour is opt-in; the default output and exit codes of the console commands are unchanged except where noted.
+
+### Added
+- Opt-in growth limits (`limits.max_relationship_items`, `max_targets_per_write`, `max_embedded_copies`, `max_target_document_bytes`; `null` = unlimited, the default): a write over a limit throws `SyncLimitExceededException` (an `InvalidRequestException`) before the document or any target is written; `SyncTargetJob` checks them before its first write and fails with the same message. Never a silent truncation. See [docs/4.x/operations.md](docs/4.x/operations.md#growth-limits).
+- `mongo-sync:analyse`: `--deep` (stale, duplicate and orphan copies), `--dry-run` (lists the repair jobs with their targets, dispatches nothing), `--remove-orphans` (with `--deep --fix`), `--model`, `--ids`, `--limit` and `--format=json` (ids, counts and names only, no stored value or exception message). New exit codes: `2` for invalid options (nothing is read), `3` for a scan stopped by `--limit` without findings. See [docs/4.x/operations.md](docs/4.x/operations.md#analyse-and-repair).
+- `mongo-sync:sync-collection --dry-run` counts the jobs it would dispatch.
+- `mongo-sync:benchmark --payload=<bytes>` stores a filler field in each inserted document.
+- Differential tests against `mongodb/laravel-mongodb` embedded relations and [docs/4.x/native-interoperability.md](docs/4.x/native-interoperability.md) (supported and unsupported APIs).
+
+### Changed
+- `mongo-sync:benchmark` is labelled as a CRUD diagnostic (the comparative benchmark lives in `offline-agency/laravel-mongodb-blog`); its table reports the operations timed, the total and the average per operation.
+
+### Fixed
+- `mongo-sync:benchmark` divided the batched read time (one query per chunk of up to 250 documents) by the number of documents: the read average is now per query.
+
 ## [4.1.0] - Unreleased
 
 Closes the gaps found in the review of 4.0. See [UPGRADE-4.1.md](UPGRADE-4.1.md) for the migration notes.
