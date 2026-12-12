@@ -12,11 +12,32 @@ const DOCS_CONSTRAINED_PACKAGES = ['php', 'laravel/framework', 'mongodb/laravel-
 const DOCS_CURRENT_MAJOR = '4';
 
 /**
+ * The committed composer.json: the CI matrix rewrites the working copy (composer require "laravel/framework:13.*"
+ * --no-update) before the tests run, and the documentation states the published constraints, not the matrix cell.
+ */
+function docsCommittedComposerJson(): string
+{
+    $root = Markdown::root();
+    $process = proc_open(['git', '-C', $root, 'show', 'HEAD:composer.json'], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+    if (is_resource($process)) {
+        $committed = (string) stream_get_contents($pipes[1]);
+        fclose($pipes[1]);
+        fclose($pipes[2]);
+        if (proc_close($process) === 0 && $committed !== '') {
+            return $committed;
+        }
+    }
+
+    // not a git checkout (an exported archive): the file as it is
+    return (string) file_get_contents($root.'/composer.json');
+}
+
+/**
  * @return array<string, list<string>> package => the alternatives of its composer.json constraint (^12.77, ^13.46)
  */
 function docsRequiredConstraints(): array
 {
-    $composer = (array) json_decode((string) file_get_contents(Markdown::root().'/composer.json'), true);
+    $composer = (array) json_decode(docsCommittedComposerJson(), true);
     $constraints = [];
     foreach (DOCS_CONSTRAINED_PACKAGES as $package) {
         $constraint = (string) ($composer['require'][$package] ?? '');

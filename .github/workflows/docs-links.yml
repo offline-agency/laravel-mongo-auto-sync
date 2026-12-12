@@ -1,5 +1,7 @@
 # .github/workflows/docs-links.yml
-# External links of the documentation (lychee). Non-blocking: not a required check and not part of build-ci.yml;
+# External links of the documentation (lychee). Links to this repository's own files on master are checked
+# locally by tests/Docs (they do not exist on master before a docs change is merged).
+# Non-blocking: not a required check and not part of build-ci.yml;
 # internal links, anchors and the other documentation checks run offline in the Pest suite (tests/Docs).
 name: Docs links
 
@@ -54,6 +56,7 @@ jobs:
             --exclude '/actions/workflows/.+/badge\.svg'
             --exclude '^https://packagist\.org/api/'
             --exclude '^mailto:'
+            --exclude '^https://(github\.com|raw\.githubusercontent\.com)/offline-agency/laravel-mongo-auto-sync/(blob|tree|raw)?/?master/'
             './**/*.md'
             './llms*.txt'
         env:
