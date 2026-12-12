@@ -1,7 +1,7 @@
 <?php
 
 /*
- * Runs the "Quickstart: embedded sync in 4.0" section of README.md as written: the model classes, the controller
+ * Runs the "Five-minute quickstart" section of README.md as written: the model classes, the controller
  * calls and the request payloads are read from the README blocks marked with "<!-- quickstart:... -->", and the
  * stored documents are compared with the JSON shown there. A change to the quickstart that no longer matches the
  * package behaviour fails here.
