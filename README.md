@@ -1,117 +1,81 @@
-# Laravel MongoDB Auto Sync: automatic sync of embedded relationships and denormalized copies
-[![Latest Stable Version](https://poser.pugx.org/offline-agency/laravel-mongo-auto-sync/v/stable)](https://packagist.org/packages/offline-agency/laravel-mongo-auto-sync)
-[![Total Downloads](https://img.shields.io/packagist/dt/offline-agency/laravel-mongo-auto-sync.svg?style=flat-square)](https://packagist.org/packages/offline-agency/laravel-mongo-auto-sync)
-[![Build Status](https://img.shields.io/github/actions/workflow/status/offline-agency/laravel-mongo-auto-sync/build-ci.yml)](https://github.com/offline-agency/laravel-mongo-auto-sync/actions)
-[![MIT Licensed](https://img.shields.io/badge/license-MIT-brightgreen.svg?style=flat-square)](LICENSE.md)
+# Laravel MongoDB Auto Sync
 
-`offline-agency/laravel-mongo-auto-sync` keeps the **denormalized copies** of your [MongoDB](https://www.mongodb.com) documents in sync in [Laravel](https://laravel.com/) projects. You declare an `EmbedsOne` / `EmbedsMany` relationship and its **inverse embedded relationship** once; every `storeWithSync()`, `updateWithSync()` and `destroyWithSync()` then writes the source and updates (or removes) its embedded copy on every target document, **synchronously or in the background on a Laravel queue**.
-At low level all CRUD operations are handled by [mongodb/laravel-mongodb](https://github.com/mongodb/laravel-mongodb) (Laravel MongoDB).
+Keep the denormalized, embedded copies of your MongoDB documents in sync in Laravel. Declare an `EmbedsOne` / `EmbedsMany` relationship and its inverse once; `storeWithSync()`, `updateWithSync()` and `destroyWithSync()` then write the document and update (or remove) its copy on every related document, either in the same request or on a Laravel queue. Built on [mongodb/laravel-mongodb](https://github.com/mongodb/laravel-mongodb).
 
-This README documents **4.x**. Start with the [quickstart](#quickstart-embedded-sync-in-40), then the [4.x documentation index](docs/4.x/README.md).
+[![CI](https://github.com/offline-agency/laravel-mongo-auto-sync/actions/workflows/build-ci.yml/badge.svg?branch=master)](https://github.com/offline-agency/laravel-mongo-auto-sync/actions/workflows/build-ci.yml)
+[![Coverage](https://img.shields.io/codecov/c/github/offline-agency/laravel-mongo-auto-sync/master)](https://app.codecov.io/gh/offline-agency/laravel-mongo-auto-sync)
+[![PHPStan level max](https://img.shields.io/badge/PHPStan-level%20max-brightgreen)](phpstan.neon)
+[![Latest Stable Version](https://img.shields.io/packagist/v/offline-agency/laravel-mongo-auto-sync)](https://packagist.org/packages/offline-agency/laravel-mongo-auto-sync)
+[![Total Downloads](https://img.shields.io/packagist/dt/offline-agency/laravel-mongo-auto-sync)](https://packagist.org/packages/offline-agency/laravel-mongo-auto-sync/stats)
+[![GitHub release](https://img.shields.io/github/v/release/offline-agency/laravel-mongo-auto-sync)](https://github.com/offline-agency/laravel-mongo-auto-sync/releases)
+[![PHP version](https://img.shields.io/packagist/dependency-v/offline-agency/laravel-mongo-auto-sync/php)](composer.json)
+[![Laravel version](https://img.shields.io/packagist/dependency-v/offline-agency/laravel-mongo-auto-sync/laravel/framework?label=laravel)](composer.json)
+[![License](https://img.shields.io/github/license/offline-agency/laravel-mongo-auto-sync)](LICENSE.md)
+[![Documentation](https://img.shields.io/badge/docs-4.x-blue)](docs/4.x/README.md)
 
-## Features
-- Automatic sync of denormalized (embedded) copies between collections after every write
-    - `EmbedsOne` & `EmbedsMany`, with the inverse embedded relationship kept up to date on the target
-    - synchronous by default, or queued background sync (`SyncTargetJob`) with eventual consistency
-    
-#### Example without our package
-  
-  ``` php
-  //create a new Article with title "Game of Thrones" with Category "TV Series"
-  //assign data to $article       
-  $article->save();
-  /*
-  Article::class {
-    'title' => 'Game of Thrones',
-    'category' => Category::class {
-        'name' => 'TV Series'
-     }
-  }
-  */
-  
-  //Retrieve 'TV Series' category
-  $category = Category::where('name', 'TV Series')->first();
-  /*
-    Category::class {
-        'name' => 'Game of Thrones',
-        'articles' => null
-    }
-  */ 
-  ```
-  
-The sub document article has not been updated with the new article. So you will need some extra code to write in order to see the new article it in the category page. The number of sync depends on the number of the relationships and on the number of the entry in every single EmbedsMany relationships.
-  
-Total updates = ∑ (entry in all EmbedsMany relationships) + ∑ (EmbedsOne relationships)
-  
-As you can see the lines of extra code can rapidly increase, and you will write many redundant code.
- 
-#### Example with our package
-  
-  ``` php
-  //create a new Article with title "Game of Thrones" with Category "TV Series"
-  $article->storeWithSync($request);
-  /*
-  Article::class {
-    'title' => 'Game of Thrones',
-    'category' => Category::class {
-        'name' => 'TV Series'
-    }
-  }
-   */
-  //Retrieve 'TV Series' category
-  $category = Category::where('name', 'TV Series')->first();   
- /*
-  Category::class {
-    'name' => 'Game of Thrones',
-    'articles' => Article::class {
-        'title' => 'Game of Thrones'
-    }
-  }
-  */ 
-  ```
-The sub document article has been updated with the new article, with no need of extra code :tada: 
+This README documents **4.x**. Start with the [quickstart](#quickstart-embedded-sync-in-40), then the [4.x documentation](docs/4.x/README.md).
 
+## Why use it
 
-You can see the new article on the category page because the package synchronizes the information for you by reading the Model Setup.
-  
-**These example can be applied for all write operations on the database.**
-- Referenced sub documents (`HasOne` / `HasMany`): see [docs/referenced-relationships.md](docs/referenced-relationships.md)
-- Handle sub document as Model in order to exploit Laravel ORM support during write operation (without sync feature) [TO BE TEST] 
-- Handle referenced sub document as Model in order to exploit Laravel ORM support during write operation (without sync feature) [TO DO] 
-- Advance cast field support
+In MongoDB the fastest read is one document that already contains what the page shows: a post with its tags, a tag with its posts, an order with its customer. The price is that every copy must be updated when the original changes. Done by hand, that means a `$push`, `$pull` or `$set` on every related collection, for every relationship, in every controller that writes, plus the cases that are easy to forget (a tag removed from a post, a deleted post, a retried request).
 
-## Use cases
-- Blog: see demo [here](https://github.com/offline-agency/laravel-mongodb-blog)
-- Ecommerce
-- API System for mobile application o for generated static site
-- Any projects that require fast read operations and (slow) write operations that can be run on background
+This package moves that work into the model definition:
+
+- you describe each relationship and its inverse once, in `$mongoRelation`;
+- the sync methods write the source document and keep every embedded copy up to date;
+- reads stay plain laravel-mongodb queries on one collection, with no `$lookup` and no extra query per relationship.
+
+The trade-off is deliberate: **writes do more work** (one source write plus the target updates, now or on a queue) so that **reads touch a single document**. It fits read-heavy applications such as blogs, catalogues, e-commerce front ends and APIs for mobile apps or static sites. It is not a way to make writes faster. See the [demo blog](https://github.com/offline-agency/laravel-mongodb-blog) and the [benchmarks](#benchmarks).
+
+## Key features
+
+- Automatic sync of inverse embedded relationships (`EmbedsOne`, `EmbedsMany`) after every `storeWithSync()`, `updateWithSync()` and `destroyWithSync()`.
+- "Mini" models (`DefaultMini`) that choose which fields are copied to the other side.
+- Synchronous sync by default, or background sync with a queued `SyncTargetJob` (eventual consistency, at most one job per relationship and operation, idempotent atomic target updates).
+- Referenced relationships (`HasOne` / `HasMany`) with ownership checks and optional MongoDB transactions.
+- Per-operation switches: partial requests (`request_type`), `sync_targets`, `transaction`, `withoutTargetSync()`, `withCoalescedTargetSync()`.
+- Connections and tenant databases through a `SyncContext` resolver.
+- Console commands to check model configuration, find and repair broken copies, and resync a collection.
+- PHPStan at level max and 100% line coverage enforced in CI, on PHP 8.4 to 8.6, Laravel 12 and 13, MongoDB 7.0 and 8.0.
+
+## Compatibility
+
+| Package | PHP | Laravel | `mongodb/laravel-mongodb` | `ext-mongodb` |
+| --- | --- | --- | --- | --- |
+| 4.1 | 8.4, 8.5, 8.6 | 12.77+ / 13.46+ | 5.12.2+ | 2.5.10+ |
+| 4.0 | 8.4, 8.5, 8.6 | 12.69+ / 13.30+ | 5.12.2+ | 2.4+ |
+| 2.x / 3.x (legacy) | 7.4+ | 5.x - 8.x | `jenssegers/mongodb` | |
+
+CI ([build-ci.yml](.github/workflows/build-ci.yml)) runs the test suite on every combination of PHP 8.4, 8.5, 8.6, Laravel 12 and 13 and MongoDB 7.0 and 8.0 (standalone), except PHP 8.6 with Laravel 13 (Pest does not support it yet), plus the lowest allowed dependency versions, the exact `mongodb/laravel-mongodb` 5.12.2 reference and a MongoDB 8.0 replica set for transactions. Every dependency floor is the first release without a published security advisory (checked on 2026-12-11). Verified combinations and runs: [docs/compatibility/test-matrix.md](docs/compatibility/test-matrix.md); details: [docs/4.x/compatibility.md](docs/4.x/compatibility.md).
 
 ## Installation
 
 ```bash
 composer require offline-agency/laravel-mongo-auto-sync
 ```
-### Laravel version Compatibility
 
-| Laravel     | PHP    | Package     |
-| ----------- | ------ | ----------- |
-| 12.77+ / 13.46+ | 8.4, 8.5, 8.6 | 4.1     |
-| 12.69+ / 13.30+ | 8.4, 8.5, 8.6 | 4.0     |
-| 5.x - 8.x   | ≥ 7.4  | 2.x / 3.x   |
+The service provider is registered by package discovery. Configure the `mongodb` connection as described by [mongodb/laravel-mongodb](https://www.mongodb.com/docs/drivers/php/laravel-mongodb/current/). More: [docs/4.x/installation.md](docs/4.x/installation.md).
 
-PHP 8.6 is tested with Laravel 12 only: Pest does not support PHP 8.6 with Laravel 13 yet.
+### Configuration
 
-Package 4.1 requires `laravel/framework` ^12.77 | ^13.46, `mongodb/laravel-mongodb` ^5.12.2 and `ext-mongodb` ^2.5.10 (with `mongodb/mongodb` 2.4.2 or later), and is tested on MongoDB 7.0 and 8.0 standalone and on a MongoDB 8.0 replica set. Each floor is the first release without a published security advisory (checked on 2026-12-11). 4.0.0 required `laravel/framework` ^12.69 | ^13.30 and `ext-mongodb` ^2.4. Details and the exact verified combinations: [docs/compatibility](docs/compatibility/test-matrix.md).
+Publishing the configuration is optional:
 
-Upgrading from 3.x? Read [UPGRADE-4.0.md](UPGRADE-4.0.md), then [UPGRADE-4.1.md](UPGRADE-4.1.md). Upgrading from 4.0? Read [UPGRADE-4.1.md](UPGRADE-4.1.md).
+```bash
+php artisan vendor:publish --provider="OfflineAgency\MongoAutoSync\MongoAutoSyncServiceProvider" --tag="config"
+```
 
-## Documentation
+| Key (`config/laravel-mongo-auto-sync.php`) | Env variable | Default | Purpose |
+| --- | --- | --- | --- |
+| `model_path`, `model_namespace`, `other_models` | | `app/Models`, `App\Models` | Where the console commands look for models. |
+| `use_background_sync` | `MONGO_AUTO_SYNC_BACKGROUND_SYNC` | `false` | `true` updates the targets with a queued `SyncTargetJob`. |
+| `queue_connection` / `queue_name` | `MONGO_AUTO_SYNC_QUEUE_CONNECTION` / `MONGO_AUTO_SYNC_QUEUE_NAME` | `null` | Queue of `SyncTargetJob` (`null`: the application default). |
+| `missing_relationships` | `MONGO_AUTO_SYNC_MISSING_RELATIONSHIPS` | `throw` | A full request without a declared relationship: `throw` an `InvalidRequestException`, or `keep` the stored relationship. |
+| `logging` | `MONGO_AUTO_SYNC_LOGGING` | `false` | Log the sync calls at `debug` level. |
+| `context_resolver` | | `null` | A `SyncContextResolver` class for tenant databases ([multi-tenancy](docs/4.x/multi-tenancy.md)). |
 
-The 4.x documentation lives in this repository and is versioned with the code: [docs/4.x/README.md](docs/4.x/README.md) is the index (quickstart, configuration, background sync, referenced relationships, tenancy, console commands, upgrade guide, compatibility and known issues).
+Every key in detail: [docs/4.x/configuration.md](docs/4.x/configuration.md).
 
-The external site https://docs.offlineagency.com/laravel-mongo-auto-sync/ documents **3.x only** (`jenssegers/mongodb`, Laravel 5.x - 8.x) and shows an outdated Composer name: do not use it for 4.x. The Composer package is `offline-agency/laravel-mongo-auto-sync`.
-
-## Quickstart: embedded sync in 4.0
+## Quickstart: embedded sync in 4.0+
 
 <!-- The test tests/Console/ConsoleReadmeQuickstartTest.php runs the blocks of this section (marked with "quickstart:" comments) and compares the stored documents with the ones shown here: change both together. -->
 
@@ -312,9 +276,57 @@ The `tags` collection: the package added the copy of the post to the tag, with n
 }
 ```
 
-Sending `"tags": "[]"` removes the post from the tag; `$post->destroyWithSync()` deletes the post and removes its copy from the tag. With `MONGO_AUTO_SYNC_BACKGROUND_SYNC=true` the tag reaches the same state once a queue worker has run the `SyncTargetJob` (see [Background sync](#background-sync) and the table below).
+Sending `"tags": "[]"` removes the post from the tag; `$post->destroyWithSync()` deletes the post and removes its copy from the tag. With `MONGO_AUTO_SYNC_BACKGROUND_SYNC=true` the tag reaches the same state once a queue worker has run the `SyncTargetJob` (see [Background sync](#background-sync)).
 
-### Synchronous vs background (queue) sync
+A full request must contain every relationship declared in `$mongoRelation` (otherwise `InvalidRequestException` is thrown before anything is written, see [UPGRADE-4.0.md](UPGRADE-4.0.md#4-full-requests-must-contain-every-relationship-55)); a form that posts only some fields can use a partial request: `$post->updateWithSync($request, [], ['request_type' => 'partial'])`. A longer walkthrough: [docs/4.x/getting-started.md](docs/4.x/getting-started.md); relationship options: [embedded relationships](docs/4.x/embedded-relationships.md), [inverse sync](docs/4.x/inverse-sync.md), [referenced relationships](docs/4.x/referenced-relationships.md).
+
+## Before and after
+
+The same post and tag models, with the same copies, written by hand with plain laravel-mongodb (`Post` and `Tag` extend `MongoDB\Laravel\Eloquent\Model` with `$guarded = []`, the form posts `tag_ids`):
+
+```php
+use App\Models\Post;
+use App\Models\Tag;
+
+$copyOfTag = fn (Tag $tag) => ['ref_id' => $tag->id, 'name' => $tag->name, 'slug' => $tag->slug];
+
+// POST /posts: store the post with a copy of its tags, then push a copy of the post into each tag
+$tags = Tag::whereIn('id', $request->input('tag_ids', []))->get();
+$post = Post::create($request->only('title', 'body') + ['tags' => $tags->map($copyOfTag)->all()]);
+Tag::whereIn('id', $tags->modelKeys())->push('posts', ['ref_id' => $post->id, 'title' => $post->title]);
+
+// PUT /posts/{id}: update the post, then pull, push or rewrite its copy on each tag
+$post = Post::findOrFail($id);
+$before = array_column($post->tags ?? [], 'ref_id');
+$tags = Tag::whereIn('id', $request->input('tag_ids', []))->get();
+$after = $tags->modelKeys();
+$post->update($request->only('title', 'body') + ['tags' => $tags->map($copyOfTag)->all()]);
+Tag::whereIn('id', array_values(array_diff($before, $after)))->pull('posts', ['ref_id' => $post->id]);
+Tag::whereIn('id', array_values(array_diff($after, $before)))->push('posts', ['ref_id' => $post->id, 'title' => $post->title]);
+Tag::whereIn('id', array_values(array_intersect($after, $before)))->update(
+    ['$set' => ['posts.$[copy].title' => $post->title]],
+    ['arrayFilters' => [['copy.ref_id' => $post->id]]],
+);
+
+// DELETE /posts/{id}: remove the copy from each tag, then the post
+Tag::whereIn('id', array_column($post->tags ?? [], 'ref_id'))->pull('posts', ['ref_id' => $post->id]);
+$post->delete();
+
+// ...and the same again when a tag is renamed (rewrite its copy in every post), for every other relationship,
+// in every controller and job that writes these models.
+```
+
+With the package, the relationship is declared once in the models (see the [quickstart](#quickstart-embedded-sync-in-40)) and the controllers only call:
+
+```php
+$post = (new Post)->storeWithSync($request);              // POST /posts
+$post = Post::findOrFail($id)->updateWithSync($request);  // PUT /posts/{id}
+Post::findOrFail($id)->destroyWithSync();                 // DELETE /posts/{id}
+```
+
+Renaming a tag with `$tag->updateWithSync($request)` rewrites its copy in every post the same way.
+
+## Synchronous vs background (queue) sync
 
 | | Synchronous (default) | Background (`use_background_sync=true`) |
 | --- | --- | --- |
@@ -329,167 +341,121 @@ Sending `"tags": "[]"` removes the post from the tag; `$post->destroyWithSync()`
 | Process crash after the source write | n/a (same request) | the owed job is lost: in-memory coalescing, no durable outbox ([design](docs/architecture/durable-sync-delivery.md)) |
 | Repair | `mongo-sync:analyse`, `mongo-sync:sync-collection` | same |
 
-Every limit is listed with its workaround in the [Known issues of the CHANGELOG](CHANGELOG.md#known-issues) and in [UPGRADE-4.0.md](UPGRADE-4.0.md#5-background-sync-opt-in).
-
-## Configuration
-
-Publish the configuration file using:
-```bash
-php artisan vendor:publish --provider="OfflineAgency\MongoAutoSync\MongoAutoSyncServiceProvider" --tag="config"
-```
-
-Available options:
-
-| Key | Env variable | Default | Description |
-| --- | --- | --- | --- |
-| `model_path` | | `app_path('Models')` | Path to your models (used by the console commands). |
-| `model_namespace` | | `App\Models` | Namespace of your models. |
-| `use_background_sync` | `MONGO_AUTO_SYNC_BACKGROUND_SYNC` | `false` | `false`: target collections are updated synchronously inside `storeWithSync()` / `updateWithSync()` / `destroyWithSync()`. `true`: the target updates are dispatched as a queued `SyncTargetJob` (eventual consistency): a queue worker must be running. |
-| `queue_connection` | `MONGO_AUTO_SYNC_QUEUE_CONNECTION` | `null` | Queue connection used by `SyncTargetJob` (`null` = the application default). |
-| `queue_name` | `MONGO_AUTO_SYNC_QUEUE_NAME` | `null` | Queue name used by `SyncTargetJob` (`null` = the connection default). |
-| `logging` | `MONGO_AUTO_SYNC_LOGGING` | `false` | Log `storeWithSync` / `updateWithSync` calls at `debug` level. |
-
-A full request must contain every relationship declared in `$mongoRelation` (send `null`, `""` or `"[]"` for an empty one), otherwise `InvalidRequestException` is thrown before anything is written: see [UPGRADE-4.0.md](UPGRADE-4.0.md#4-full-requests-must-contain-every-relationship-55). Partial requests are an option of the sync methods, not a config key: `$model->updateWithSync($request, $data, ['request_type' => 'partial'])`.
-
-Applications whose forms post only the relationships they edit can set `missing_relationships` to `keep` (`MONGO_AUTO_SYNC_MISSING_RELATIONSHIPS=keep`): a full request without a relationship key then keeps the stored relationship and refreshes its targets, as a partial request does. Plain fields are still required. The default, `throw`, is the behaviour described above.
+Every limit is listed with its workaround in the [Known issues of the CHANGELOG](CHANGELOG.md#known-issues) and in [docs/4.x/known-limitations.md](docs/4.x/known-limitations.md). The full comparison: [docs/4.x/sync-modes.md](docs/4.x/sync-modes.md).
 
 ### Background sync
 
-With `use_background_sync=true`, saving or deleting a model dispatches a `SyncTargetJob` for each relationship with a target whose references or data changed. The job carries ids only (no request data). Since 4.1 its payload is limited to the source class and key, the relation keys it reads (`modelTarget`, `methodOnTarget`, `modelOnTarget`, `typeOnTarget`), the target ids to fill and to clean, the database context and, of the `target_additional_data`, only the values given for the items of the relation's mini model. It rebuilds the mini model from the stored source when it runs, and writes the targets with atomic MongoDB updates: running a job twice gives the same final state, and jobs of different sources on the same target do not overwrite each other. Jobs of **the same source** are not ordered: two of them running at the same time can leave the older mini model on a target (see [roadmap B](docs/compatibility/roadmap.md) and [stale-write protection](docs/architecture/stale-write-protection.md)), and each job carries the `target_additional_data` of its own request, so an older override can win. A call that changes only `target_additional_data` (no field of the source, no reference) dispatches no job: the override reaches the targets with the next change of the source. A job dispatched inside a transaction (`DB::transaction()` or the `transaction` option) is queued when the transaction commits and dropped when it rolls back (`ShouldQueueAfterCommit`); laravel-mongodb does not report a `transaction()` whose callback failed, so a job registered in a failed transaction of your own runs at the next commit on the connection, where it only finds the stored state (see UPGRADE-4.0.md). Run a worker on the configured connection and queue, for example:
+Set `MONGO_AUTO_SYNC_BACKGROUND_SYNC=true` and run a worker on the configured connection and queue, for example:
 
 ```bash
 php artisan queue:work --queue=mongo_auto_sync
 ```
 
-Nested targets (level > 1) are not synchronised, on either path.
-
-Sources stored on another connection or in a tenant database are synced in their own database, on both paths: see [docs/tenancy.md](docs/tenancy.md).
-
-One `storeWithSync()` / `updateWithSync()` saves the model once (since 4.1) and dispatches at most one job per relationship; an operation that changes nothing dispatches none. Group your own saves the same way with `withCoalescedTargetSync()`:
-
-```php
-$subItem->withCoalescedTargetSync(function (SubItem $subItem) {
-    $subItem->navigation = $first;  $subItem->save();
-    $subItem->navigation = $second; $subItem->save();
-});   // one job: the final navigation, and both previous ones to clean
-```
-
-The grouping is kept in memory for the operation only: if the operation throws, the work already saved is still dispatched before the exception is rethrown, but a crash of the process loses it (durable delivery is a separate design, [docs/architecture/durable-sync-delivery.md](docs/architecture/durable-sync-delivery.md)).
-
-### Target writes and model events
-
-Since 4.1, on both paths a target is looked up through its model's query, global scopes included (tenant, soft deletes, collation, `$expr` with `let`), and every write filters by the stored `_id` of that target together with those scopes. A target outside the scope is never written; one that leaves it between the lookup and the write raises `ConstrainedWriteMissedException` (on the background path the job fails and the queue retries it). A global scope that turns the target query into an aggregation (`groupBy`) throws `InvalidConfigurationException` before anything is written. When a target exists both with a 24-hex string `_id` and with the `ObjectId` of the same digits, only the one stored with the type of the ref id is written. Targets are read and written in chunks of up to 250 ids (512 KiB of ids) per command; a target scope that shapes its result (sort, collation, `limit` / `skip` or other find options, `$expr` / `$where` / `$text` / geo filters, after-query callbacks on the underlying query builder), or a target collection with a default collation, is read one target at a time; Eloquent `afterQuery()` callbacks registered by a global scope are ignored, as Eloquent's own reads ignore them. On the synchronous path the targets are looked up after the source is saved. A target collection that uses Queryable Encryption is written with one `updateOne` per target, without update pipelines (not atomic against a concurrent sync of the same source): see [UPGRADE-4.1.md](UPGRADE-4.1.md#4-target-writes).
-
-Since 4.1, `storeWithSync()` / `updateWithSync()` save the document once, so `saving` / `saved` / `creating` / `created` / `updating` / `updated` fire once per call. A `saving` / `creating` / `updating` listener that returns `false` cancels the whole operation: no target copy, no referenced child is written, and the instance gets back its state before the call. `destroyWithSync()` removes the referenced children and the target copies after the last `deleting` listener; a `deleting` listener that returns `false` cancels all of it. Details: [UPGRADE-4.1.md](UPGRADE-4.1.md#3-model-events-and-cancelled-operations).
+The job carries ids only, rebuilds the mini model from the stored source when it runs and writes the targets with atomic MongoDB updates, so running it twice gives the same result. Worker setup, retries and failed jobs: [docs/4.x/queue-workers.md](docs/4.x/queue-workers.md); idempotency, ordering and eventual consistency: [docs/4.x/consistency.md](docs/4.x/consistency.md); transactions and `ShouldQueueAfterCommit`: [docs/4.x/transactions.md](docs/4.x/transactions.md) and [UPGRADE-4.0.md](UPGRADE-4.0.md#5-background-sync-opt-in). How targets are looked up and written (global scopes, chunking, `ConstrainedWriteMissedException`) and how model events fire: [UPGRADE-4.1.md](UPGRADE-4.1.md#4-target-writes), [UPGRADE-4.1.md](UPGRADE-4.1.md#3-model-events-and-cancelled-operations) and [docs/4.x/consistency.md](docs/4.x/consistency.md).
 
 ### Disabling target sync for one operation
 
-Write a source (and its own embedded / referenced relationships) without touching or scheduling the targets of that operation ([#45](https://github.com/offline-agency/laravel-mongo-auto-sync/issues/45), [#47](https://github.com/offline-agency/laravel-mongo-auto-sync/issues/47)):
+Write a source (and its own embedded and referenced relationships) without touching or scheduling the targets of that operation:
 
 ```php
-$article->storeWithSync($request, [], ['sync_targets' => false]);
-$article->updateWithSync($request, [], ['sync_targets' => false]);
-$article->destroyWithSync(false);           // the source is deleted, targets and referenced children are left as they are
+$post->updateWithSync($request, [], ['sync_targets' => false]);
+$post->destroyWithSync(false);   // the post is deleted; its copies and referenced children are left as they are
 
-$article->withoutTargetSync(function (Article $article) {
-    $article->title = ['en' => 'Draft'];
-    $article->save();                        // no target write, no SyncTargetJob for this instance
+$post->withoutTargetSync(function (Post $post) {
+    $post->title = 'Draft';
+    $post->save();               // no target write, no SyncTargetJob for this instance
 });
 ```
 
-The switch applies to the model instance and the operation only: validation (#55), referenced-child ownership (#46) and every Eloquent / package event still run; other models saved inside the callback keep syncing; scopes nest and are restored after an exception. It does not cancel jobs queued by **earlier** operations: such a job rebuilds the mini model from the stored source when it runs, so it can still propagate values written with the switch off.
+It does not cancel jobs queued by earlier operations. Details: [docs/4.x/sync-modes.md](docs/4.x/sync-modes.md).
 
-## Console Commands
+## Benchmarks
 
-### Check Model Configuration
-Validate your model configurations and relationships:
+Embedding trades write cost for read cost, so the useful question is how much each side moves. The benchmark compares five ways to store the same blog (posts, categories, tags, users) in the demo application [laravel-mongodb-blog](https://github.com/offline-agency/laravel-mongodb-blog), measured with `php artisan blog:benchmark`:
+
+- MySQL with Eloquent;
+- MongoDB with laravel-mongodb and referenced documents;
+- MongoDB with this package, synchronous sync;
+- MongoDB with this package, background sync on a queue;
+- MongoDB with hand-written denormalization.
+
+<!-- benchmark-summary:start -->
+_Benchmark results pending: see [BENCHMARK.md](BENCHMARK.md)._
+<!-- benchmark-summary:end -->
+
+Method, environment, every scenario and how to reproduce the run: [BENCHMARK.md](BENCHMARK.md). Performance guidance for your own models: [docs/4.x/performance.md](docs/4.x/performance.md).
+
+## Architecture
+
+- **Source**: the `MDModel` you write (a `Post`). Its `$mongoRelation` declares each relationship: `type` (`EmbedsOne`, `EmbedsMany`, `HasOne`, `HasMany`), the embedded `model`, and for an inverse relationship the `modelTarget`, `methodOnTarget` and `modelOnTarget`.
+- **Mini models**: `DefaultMini` subclasses (`MiniTag`, `MiniPost`) list the fields that are copied; each copy carries the `ref_id` of its original.
+- **Targets**: the documents on the other side of an inverse relationship (the tags of a post). After the source is written, the package adds, rewrites or removes the source's mini model in the target's `methodOnTarget` array (`EmbedsMany`) or field (`EmbedsOne`) with atomic updates, filtered by the target's id and global scopes.
+- **Synchronous path**: the sync methods do it inside the call, in the same transaction when one is open.
+- **Background path**: the `MongoAutoSyncObserver`, registered on every `MDModel`, dispatches one `SyncTargetJob` per changed relationship when the model is saved or deleted; the job reloads the source and updates the targets.
+
+Nested targets (the targets of a target) are not synchronised. More: [docs/4.x/inverse-sync.md](docs/4.x/inverse-sync.md) and [docs/4.x/api-reference.md](docs/4.x/api-reference.md).
+
+## Documentation
+
+The 4.x documentation lives in this repository and is versioned with the code. Start from the [documentation index](docs/4.x/README.md):
+
+- [Getting started](docs/4.x/getting-started.md), [installation](docs/4.x/installation.md), [configuration](docs/4.x/configuration.md)
+- [Embedded relationships](docs/4.x/embedded-relationships.md), [referenced relationships](docs/4.x/referenced-relationships.md), [inverse sync](docs/4.x/inverse-sync.md)
+- [Synchronous vs background sync](docs/4.x/sync-modes.md), [queue workers](docs/4.x/queue-workers.md), [transactions](docs/4.x/transactions.md), [consistency](docs/4.x/consistency.md)
+- [Multi-tenancy](docs/4.x/multi-tenancy.md), [error handling](docs/4.x/error-handling.md), [console commands](docs/4.x/console-commands.md), [performance](docs/4.x/performance.md)
+- [Security](docs/4.x/security.md), [troubleshooting](docs/4.x/troubleshooting.md), [known limitations](docs/4.x/known-limitations.md), [compatibility](docs/4.x/compatibility.md)
+- [API reference](docs/4.x/api-reference.md), [migration from 3.x to 4.x](docs/4.x/migration-3x-to-4x.md)
+
+The external site https://docs.offlineagency.com/laravel-mongo-auto-sync/ documents **3.x only** (`jenssegers/mongodb`, Laravel 5.x - 8.x) and shows an outdated Composer name: do not use it for 4.x.
+
+### Console commands
+
+| Command | What it does |
+| --- | --- |
+| `php artisan mongo-sync:check-config` | Validates the model configurations and relationships. |
+| `php artisan mongo-sync:analyse [--fix]` | Checks that every embedded reference points to a target that embeds the source back; `--fix` queues a `SyncTargetJob` for each missing back reference. |
+| `php artisan mongo-sync:sync-collection "App\Models\Post"` | Dispatches a `SyncTargetJob` for every document of a model. |
+| `php artisan mongo-sync:benchmark "App\Models\Post" 100 [--force]` | Times insert, read, update and delete of `count` temporary documents of a model, then removes them. |
+| `php artisan drop:collection {collection_name} [--force]` | Destroys every document of a model with `destroyWithSync()`. |
+| `php artisan model-doc:generate {collection_name}` | Generates the PHPDoc of a model. |
+
+`mongo-sync:benchmark` and `drop:collection` run only in the `local` and `testing` environments unless `--force` is passed. Exit codes, batching and the exact repair rules: [docs/4.x/console-commands.md](docs/4.x/console-commands.md).
+
+When something does not sync, set `MONGO_AUTO_SYNC_LOGGING=true`, check that a worker runs when background sync is on, and run `mongo-sync:check-config`: see [troubleshooting](docs/4.x/troubleshooting.md) and the package exceptions in [error handling](docs/4.x/error-handling.md).
+
+## Testing and quality
+
 ```bash
-php artisan mongo-sync:check-config
+composer test         # Pest
+composer stan         # PHPStan, level max
+composer lint:check   # Pint
 ```
 
-### Analyse Database
-Check that every embedded reference with a target (`EmbedsOne` / `EmbedsMany`) points to an existing target document that embeds the source back:
-```bash
-php artisan mongo-sync:analyse [--fix]
-```
-- Models are discovered under `model_path` (sub-directories keep their sub-namespace) and in `other_models`; abstract and non-model classes are skipped, an absent optional `other_models` class is only noted.
-- Exit code `0` only when the scan finds no anomaly and no error; `1` for a missing target, a missing back reference, an invalid configuration, an unreadable relation or a `HasOne`/`HasMany` relation with a target (not supported by the analyser).
-- Without `--fix` nothing is written and no job is dispatched. With `--fix` at most one `SyncTargetJob` per source document and relation is dispatched (on `queue_connection` / `queue_name`) for missing back references; deleted targets are never recreated. The exit code stays `1`: run the command again after the worker to confirm.
-- `--fix` treats the scanned document (the side holding the reference) as authoritative. A target whose `EmbedsOne` inverse already embeds another document is reported as a conflict and not repaired. The synchronous `updateWithSync()` does not clear `EmbedsOne` targets that a source stops referencing (3.x behaviour), so such stale copies appear as conflicts.
-- Class names are compared case-insensitively; a model that cannot be loaded, a namespace that matches no class in `model_path` and a malformed `other_models` are configuration errors.
-- Since 4.1 the sources are read with a cursor, in pages of up to 100 documents or 1000 references; the targets of a page are read with one query per chunk of up to 250 references (both stored forms of each id, at most ~512 kB of ids per query), and only their `_id` and back references are read. When the target model's query is not a plain filter (a global scope with `limit`, `skip`, sort, collation, projection, `let` or other find options, an `$expr` / `$where` / `$text` / geo filter, an aggregation or after-query callbacks), or when its Eloquent builder, its query builder or its `newCollection()` is customised, every reference is read on its own, as before, and the command prints `Per-reference reads for <target>: <reason>.`. A reference that matches an ObjectId/string twin pair is also read on its own. A collection or view created with a default collation (other than `simple`) is read one reference at a time too (`Per-reference reads for <target>: its collection has a default collation.`); the collation is read once per run with `listCollections`. With `--fix`, a target whose `EmbedsOne` inverse a repair of this run fills is claimed by that repair: a later source linking to it is reported as a conflict (`... which embeds <source> instead; not repaired.`), whatever the queue driver and whether the job already ran.
-- The scan is not a consistent snapshot, it does not compare embedded values and it does not look for orphan copies on the target side.
+The tests need a MongoDB server (`MONGO_HOST`, `MONGO_PORT`, `MONGO_DATABASE`); transaction tests run only on a replica set. CI runs the suite on the [compatibility matrix](#compatibility) with `--coverage --min=100` on one cell, PHPStan at level max and Pint on pushes to `master` and `develop` and on pull requests. The quickstart above is executed by `tests/Console/ConsoleReadmeQuickstartTest.php`, and every relative link of the documentation is checked by `tests/Console/ConsoleDocsLinksTest.php`.
 
-### Sync Collection
-Dispatch a `SyncTargetJob` for every document of a model:
-```bash
-php artisan mongo-sync:sync-collection "App\Models\Article"
-```
-Since 4.1 the argument must be an instantiable Eloquent model class: any other class (or an unknown one) is rejected with an error and exit code `1` before anything is read or dispatched.
+## Upgrade
 
-### Benchmark
-Measure insert, read, update and delete times for a model:
-```bash
-php artisan mongo-sync:benchmark "App\Models\Article" 100
-```
-It creates `count` documents with `save()`, reads, touches and deletes only those, and removes them at the end (also when an operation fails); existing documents are never read or changed. Since 4.1 the documents are identified by the exact `_id` of the run's successful insert commands (reads, the pinned update and delete of an `MDModel`, and the final cleanup use only that `_id`). On a `SoftDeletes` model the measured delete is the model's own (soft) delete, and the final cleanup physically removes the inserted documents, trashed ones included. The model must be stored in MongoDB and keyed by its document `_id` (`id` / `_id`); a model keyed by another field is refused with exit code 1. It runs only in the `local` and `testing` environments unless `--force` is passed.
-
-### Drop Collection
-Destroy every document of a model, one by one with `destroyWithSync()` (targets and referenced children are cleaned as usual):
-```bash
-php artisan drop:collection {collection_name} [--force]
-```
-The model is looked up by name in `model_path` (sub-directories included) and in `other_models`. Since 4.1 it runs only in the `local` and `testing` environments: anywhere else it exits with code `1` without touching the collection, unless `--force` is passed.
-
-
-### Generate Model Documentation
-Generate PHPDoc for your models:
-```bash
-php artisan model-doc:generate {collection_name}
-```
-
-## Exceptions
-
-The package throws specific exceptions for better error handling:
-- `InvalidConfigurationException`: Model or relationship configuration errors.
-- `ModelNotFoundException`: Target model cannot be found.
-- `InvalidRelationshipException`: Invalid relationship type.
-- `InvalidRequestException`: Invalid request data.
-- `ReferencedConflictException`: a concurrent change conflicts with a write; its subclass `ConstrainedWriteMissedException` is raised when a referenced child changed owner or (since 4.1) a target no longer matches its global scopes at write time.
-
-## Troubleshooting
-
-- **Sync not working?** Set `MONGO_AUTO_SYNC_LOGGING=true` and check the debug logs starting with `storeWithSync` or `updateWithSync`. With background sync enabled, make sure a queue worker is running.
-- **Model not found?** Ensure your `model_path` and `model_namespace` in config are correct.
-- **Invalid configuration?** Run `php artisan mongo-sync:check-config` to identify issues.
-
-## Testing
-Run the tests with:
-``` bash
-composer test
-```
-
-## Roadmap :rocket:
-- Nested target synchronisation (level > 1).
-- Better support for all field types.
-- Add more tests.
-- Nested relationships.
-- Benchmark MongoDB vs Mysql (write and read operation).
-- Fix typo errors.
+- From 3.x: [UPGRADE-4.0.md](UPGRADE-4.0.md) (driver, namespaces, removed methods, exceptions, full requests), then [UPGRADE-4.1.md](UPGRADE-4.1.md); summary in [docs/4.x/migration-3x-to-4x.md](docs/4.x/migration-3x-to-4x.md).
+- From 4.0: [UPGRADE-4.1.md](UPGRADE-4.1.md) (dependency floors, scoped target writes, model events, console commands).
+- Every change: [CHANGELOG.md](CHANGELOG.md). Open proposals: [docs/compatibility/roadmap.md](docs/compatibility/roadmap.md).
 
 ## Contributing
+
 Please see [CONTRIBUTING](CONTRIBUTING.md) for details.
 
 ## Security
-If you discover any security-related issues, please email support@offlineagency.com instead of using the issue tracker.
+
+If you discover a security issue, please email support@offlineagency.com instead of using the issue tracker. Security notes for applications using the package: [docs/4.x/security.md](docs/4.x/security.md).
 
 ## Credits
-- [Giacomo Fabbian](https://github.com/Giacomo92)
 
+- [Giacomo Fabbian](https://github.com/Giacomo92)
 - [All Contributors](https://github.com/offline-agency/laravel-mongo-auto-sync/graphs/contributors)
 
 ## About us
+
 Offline Agency is a web design agency based in Padua, Italy. You'll find an overview of our projects [on our website](https://offlineagency.it/#home).
 
 ## License
-The MIT License (MIT). Please see [License File](LICENSE.md) for more information.
+
+The MIT License (MIT). Please see the [License File](LICENSE.md) for more information.
