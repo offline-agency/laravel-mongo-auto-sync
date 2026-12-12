@@ -3,7 +3,13 @@
 All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [4.1.0] - Unreleased
+## [Unreleased]
+
+### Documentation
+- README rewritten for 4.x; new 4.x guides (inverse embedded relationship sync, queued sync, denormalized read models, EmbedsOne / EmbedsMany propagation, FAQ, alternatives) whose examples are executed by `tests/Docs`.
+- Documentation checks (`composer docs:check`), `llms.txt` / `llms-full.txt` (`composer docs:llms`), and a weekly external link check.
+
+## [4.1.0] - 2026-12-12
 
 Closes the gaps found in the review of 4.0. See [UPGRADE-4.1.md](UPGRADE-4.1.md) for the migration notes.
 
