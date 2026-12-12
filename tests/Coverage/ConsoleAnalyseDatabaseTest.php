@@ -6,6 +6,7 @@ use MongoDB\BSON\UTCDateTime;
 use OfflineAgency\MongoAutoSync\Console\AnalyseDatabase;
 use Tests\ConsoleFixtures\Analyse\Loose;
 use Tests\Models\NatNativeCopy;
+use Tests\Models\SubItem;
 
 beforeEach(function () {
     config()->set('laravel-mongo-auto-sync.model_path', __DIR__.'/../ConsoleFixtures/Analyse');
@@ -52,7 +53,7 @@ test('the orphan scan of a --model run discovers the other writers without repor
     config()->set('laravel-mongo-auto-sync.model_path', __DIR__.'/../AnalyseFixtures/BadAutoload');
     config()->set('laravel-mongo-auto-sync.model_namespace', 'Tests\AnalyseFixtures\BadAutoload');
     config()->set('laravel-mongo-auto-sync.other_models', ['nope' => 'not an array', 'user' => ['model_namespace' => 'App']]);
-    Tests\Models\SubItem::truncate();
+    SubItem::truncate();
 
     expect(Artisan::call('mongo-sync:analyse', ['--model' => ['Tests\ConsoleFixtures\Analyse\Loose'], '--deep' => true]))->toBe(0);
 
