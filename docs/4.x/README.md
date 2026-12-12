@@ -14,6 +14,7 @@ The external site https://docs.offlineagency.com/laravel-mongo-auto-sync/ docume
 | [Installation](installation.md) | Requirements, `composer require`, the MongoDB connection, publishing the config |
 | [Configuration](configuration.md) | Every key of `config/laravel-mongo-auto-sync.php` and its environment variable |
 | [Migrating from 3.x to 4.x](migration-3x-to-4x.md) | The upgrade path, with links to the detailed upgrade guides |
+| [Upgrading from 4.1 to 4.2](../../UPGRADE-4.2.md) (Unreleased) | Revision fields on sources and targets, `clean_embeds_one_targets`, the message of a non-writable field |
 
 ## Guides by task
 
@@ -77,8 +78,9 @@ Compatibility evidence:
 | Benchmark | [BENCHMARK.md](../../BENCHMARK.md) |
 | Security policy and vulnerability reporting | [security.md](security.md#reporting-a-vulnerability) |
 | Contributing | [CONTRIBUTING.md](../../CONTRIBUTING.md) |
+| Concurrent writers of a source: stale-write protection of target copies (Unreleased) | [concurrency.md](concurrency.md) |
 | Changelog | [CHANGELOG.md](../../CHANGELOG.md) |
-| Upgrade guides | [3.x to 4.0](../../UPGRADE-4.0.md), [4.0 to 4.1](../../UPGRADE-4.1.md) |
+| Upgrade guides | [3.x to 4.0](../../UPGRADE-4.0.md), [4.0 to 4.1](../../UPGRADE-4.1.md), [4.1 to 4.2](../../UPGRADE-4.2.md) (Unreleased) |
 | Historical: issue triage before the 4.0.0 release | [compatibility/issue-triage.md](../compatibility/issue-triage.md) |
 | Proposals, **not implemented** | [compatibility/roadmap.md](../compatibility/roadmap.md) |
 
@@ -86,7 +88,7 @@ Compatibility evidence:
 
 These documents are designs pending approval. They describe possible future behaviour, **not** what any 4.x release does: do not rely on them.
 
-- [Stale-write protection for projections (F03)](../architecture/stale-write-protection.md)
+- [Stale-write protection for projections (F03)](../architecture/stale-write-protection.md): implemented, with changes, in the Unreleased version, see [concurrency.md](concurrency.md)
 - [Durable delivery of target sync (F09)](../architecture/durable-sync-delivery.md)
 - [Recursive target synchronisation (F10)](../architecture/recursive-target-sync.md)
 - [Projection registry and services (F11)](../architecture/projection-services.md)

@@ -150,6 +150,7 @@ php artisan vendor:publish --provider="OfflineAgency\MongoAutoSync\MongoAutoSync
 | `queue_connection` | `MONGO_AUTO_SYNC_QUEUE_CONNECTION` | `null` | Queue connection of `SyncTargetJob` (`null`: the application default). |
 | `queue_name` | `MONGO_AUTO_SYNC_QUEUE_NAME` | `null` | Queue of `SyncTargetJob` (`null`: the connection's default queue). |
 | `missing_relationships` | `MONGO_AUTO_SYNC_MISSING_RELATIONSHIPS` | `throw` | A full request without a declared relationship: `throw` an `InvalidRequestException`, or `keep` the stored relationship. |
+| `clean_embeds_one_targets` (Unreleased) | `MONGO_AUTO_SYNC_CLEAN_EMBEDS_ONE_TARGETS` | `false` | `true`: the synchronous path also removes the source from the `EmbedsOne` targets it stops referencing and when it is deleted, as the background path does. |
 | `logging` | `MONGO_AUTO_SYNC_LOGGING` | `false` | Log the sync calls at `debug` level (no request values). |
 | `context_resolver` | | `null` | A `SyncContextResolver` class for tenant databases selected at runtime ([multi-tenancy](docs/4.x/multi-tenancy.md)). |
 | `model_path`, `model_namespace` | | `app/Models`, `App\Models` | Where the console commands look for models. |
@@ -307,7 +308,7 @@ The request of `POST /posts`. A relationship is sent as a JSON string (as a form
 }
 ```
 
-Stored documents after `POST /posts` (`_id` is an `ObjectId`, `ref_id` its hexadecimal string; `created_at` / `updated_at` are left out). The `posts` collection:
+Stored documents after `POST /posts` (`_id` is an `ObjectId`, `ref_id` its hexadecimal string; `created_at` / `updated_at` and the sync bookkeeping fields `_sync_revision`, `_sync_epoch` and `_sync_refs` are left out, see [concurrency](docs/4.x/concurrency.md)). The `posts` collection:
 
 <!-- quickstart:stored-post -->
 ```json
@@ -375,7 +376,8 @@ Next: [getting started](docs/4.x/getting-started.md), [embedded relationships](d
 | Who writes the copies | the `*WithSync()` call, before it returns | a queue worker running `SyncTargetJob` |
 | Consistency | current when the call returns | **eventually consistent** |
 | Plain `save()` / `delete()` | copies not touched | the package's Eloquent observer queues a job when references or copied fields changed |
-| `destroyWithSync()` and `EmbedsOne` inverses | not cleared (3.x behaviour) | cleared |
+| `destroyWithSync()` and `EmbedsOne` inverses | not cleared (3.x behaviour); cleared with `clean_embeds_one_targets=true` (Unreleased) | cleared |
+| Concurrent writes of the same source | the newest state wins: target writes are conditional on the source revision (Unreleased, [concurrency](docs/4.x/concurrency.md)) | same: a delayed, reordered or retried job never overwrites a newer copy nor adds back a removed one |
 | Inside a transaction | copy writes join it | the job is queued at commit, dropped on rollback |
 | Process crash after the source write | n/a | the owed job is lost: no durable outbox |
 | Requires | nothing | a running worker |
@@ -422,8 +424,8 @@ Limits to know before you adopt it:
 
 - One level of targets: copies of copies are not synchronised.
 - Plain `save()` / `delete()` propagate only in background mode; raw queries never do.
-- In synchronous mode, deleting or unlinking a source does not clear `EmbedsOne` inverses.
-- Concurrent writes (or jobs) of the same source are not ordered; the last one wins.
+- In synchronous mode, deleting or unlinking a source does not clear `EmbedsOne` inverses (unless `clean_embeds_one_targets` is on, Unreleased).
+- Concurrent writes (or jobs) of the same source are not ordered; on 4.1 the last one wins (Unreleased: the newest state wins, [concurrency](docs/4.x/concurrency.md)).
 - No durable outbox in background mode; repair with `mongo-sync:analyse --fix` or `mongo-sync:sync-collection`.
 - The source stores the copy the request sends; validate relationship payloads in your application ([security](docs/4.x/security.md)).
 

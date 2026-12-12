@@ -142,6 +142,8 @@ $contract = (new Contract)->storeWithSync(new Request([
 ]));
 ```
 
+Stored documents are shown without `created_at` / `updated_at` and, from the Unreleased version on, without the sync bookkeeping fields `_sync_revision`, `_sync_epoch` and `_sync_refs` ([concurrency](concurrency.md)).
+
 The `contracts` collection stores what the request sent:
 
 <!-- example:client-contracts:stored contracts -->

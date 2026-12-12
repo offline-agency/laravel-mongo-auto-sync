@@ -160,6 +160,7 @@ php artisan vendor:publish --provider="OfflineAgency\MongoAutoSync\MongoAutoSync
 | `queue_connection` | `MONGO_AUTO_SYNC_QUEUE_CONNECTION` | `null` | Queue connection of `SyncTargetJob` (`null`: the application default). |
 | `queue_name` | `MONGO_AUTO_SYNC_QUEUE_NAME` | `null` | Queue of `SyncTargetJob` (`null`: the connection's default queue). |
 | `missing_relationships` | `MONGO_AUTO_SYNC_MISSING_RELATIONSHIPS` | `throw` | A full request without a declared relationship: `throw` an `InvalidRequestException`, or `keep` the stored relationship. |
+| `clean_embeds_one_targets` (Unreleased) | `MONGO_AUTO_SYNC_CLEAN_EMBEDS_ONE_TARGETS` | `false` | `true`: the synchronous path also removes the source from the `EmbedsOne` targets it stops referencing and when it is deleted, as the background path does. |
 | `logging` | `MONGO_AUTO_SYNC_LOGGING` | `false` | Log the sync calls at `debug` level (no request values). |
 | `context_resolver` | | `null` | A `SyncContextResolver` class for tenant databases selected at runtime ([multi-tenancy](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/multi-tenancy.md)). |
 | `model_path`, `model_namespace` | | `app/Models`, `App\Models` | Where the console commands look for models. |
@@ -317,7 +318,7 @@ The request of `POST /posts`. A relationship is sent as a JSON string (as a form
 }
 ```
 
-Stored documents after `POST /posts` (`_id` is an `ObjectId`, `ref_id` its hexadecimal string; `created_at` / `updated_at` are left out). The `posts` collection:
+Stored documents after `POST /posts` (`_id` is an `ObjectId`, `ref_id` its hexadecimal string; `created_at` / `updated_at` and the sync bookkeeping fields `_sync_revision`, `_sync_epoch` and `_sync_refs` are left out, see [concurrency](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/concurrency.md)). The `posts` collection:
 
 <!-- quickstart:stored-post -->
 ```json
@@ -385,7 +386,8 @@ Next: [getting started](https://github.com/offline-agency/laravel-mongo-auto-syn
 | Who writes the copies | the `*WithSync()` call, before it returns | a queue worker running `SyncTargetJob` |
 | Consistency | current when the call returns | **eventually consistent** |
 | Plain `save()` / `delete()` | copies not touched | the package's Eloquent observer queues a job when references or copied fields changed |
-| `destroyWithSync()` and `EmbedsOne` inverses | not cleared (3.x behaviour) | cleared |
+| `destroyWithSync()` and `EmbedsOne` inverses | not cleared (3.x behaviour); cleared with `clean_embeds_one_targets=true` (Unreleased) | cleared |
+| Concurrent writes of the same source | the newest state wins: target writes are conditional on the source revision (Unreleased, [concurrency](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/concurrency.md)) | same: a delayed, reordered or retried job never overwrites a newer copy nor adds back a removed one |
 | Inside a transaction | copy writes join it | the job is queued at commit, dropped on rollback |
 | Process crash after the source write | n/a | the owed job is lost: no durable outbox |
 | Requires | nothing | a running worker |
@@ -432,8 +434,8 @@ Limits to know before you adopt it:
 
 - One level of targets: copies of copies are not synchronised.
 - Plain `save()` / `delete()` propagate only in background mode; raw queries never do.
-- In synchronous mode, deleting or unlinking a source does not clear `EmbedsOne` inverses.
-- Concurrent writes (or jobs) of the same source are not ordered; the last one wins.
+- In synchronous mode, deleting or unlinking a source does not clear `EmbedsOne` inverses (unless `clean_embeds_one_targets` is on, Unreleased).
+- Concurrent writes (or jobs) of the same source are not ordered; on 4.1 the last one wins (Unreleased: the newest state wins, [concurrency](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/concurrency.md)).
 - No durable outbox in background mode; repair with `mongo-sync:analyse --fix` or `mongo-sync:sync-collection`.
 - The source stores the copy the request sends; validate relationship payloads in your application ([security](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/security.md)).
 
@@ -507,6 +509,7 @@ The external site https://docs.offlineagency.com/laravel-mongo-auto-sync/ docume
 | [Installation](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/installation.md) | Requirements, `composer require`, the MongoDB connection, publishing the config |
 | [Configuration](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/configuration.md) | Every key of `config/laravel-mongo-auto-sync.php` and its environment variable |
 | [Migrating from 3.x to 4.x](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/migration-3x-to-4x.md) | The upgrade path, with links to the detailed upgrade guides |
+| [Upgrading from 4.1 to 4.2](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/UPGRADE-4.2.md) (Unreleased) | Revision fields on sources and targets, `clean_embeds_one_targets`, the message of a non-writable field |
 
 ## Guides by task
 
@@ -570,8 +573,9 @@ Compatibility evidence:
 | Benchmark | [BENCHMARK.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/BENCHMARK.md) |
 | Security policy and vulnerability reporting | [security.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/security.md#reporting-a-vulnerability) |
 | Contributing | [CONTRIBUTING.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/CONTRIBUTING.md) |
+| Concurrent writers of a source: stale-write protection of target copies (Unreleased) | [concurrency.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/concurrency.md) |
 | Changelog | [CHANGELOG.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/CHANGELOG.md) |
-| Upgrade guides | [3.x to 4.0](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/UPGRADE-4.0.md), [4.0 to 4.1](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/UPGRADE-4.1.md) |
+| Upgrade guides | [3.x to 4.0](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/UPGRADE-4.0.md), [4.0 to 4.1](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/UPGRADE-4.1.md), [4.1 to 4.2](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/UPGRADE-4.2.md) (Unreleased) |
 | Historical: issue triage before the 4.0.0 release | [compatibility/issue-triage.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/compatibility/issue-triage.md) |
 | Proposals, **not implemented** | [compatibility/roadmap.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/compatibility/roadmap.md) |
 
@@ -579,7 +583,7 @@ Compatibility evidence:
 
 These documents are designs pending approval. They describe possible future behaviour, **not** what any 4.x release does: do not rely on them.
 
-- [Stale-write protection for projections (F03)](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/architecture/stale-write-protection.md)
+- [Stale-write protection for projections (F03)](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/architecture/stale-write-protection.md): implemented, with changes, in the Unreleased version, see [concurrency.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/concurrency.md)
 - [Durable delivery of target sync (F09)](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/architecture/durable-sync-delivery.md)
 - [Recursive target synchronisation (F10)](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/architecture/recursive-target-sync.md)
 - [Projection registry and services (F11)](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/architecture/projection-services.md)
@@ -930,6 +934,8 @@ $contract = (new Contract)->storeWithSync(new Request([
 ]));
 ```
 
+Stored documents are shown without `created_at` / `updated_at` and, from the Unreleased version on, without the sync bookkeeping fields `_sync_revision`, `_sync_epoch` and `_sync_refs` ([concurrency](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/concurrency.md)).
+
 The `contracts` collection stores what the request sent:
 
 <!-- example:client-contracts:stored contracts -->
@@ -1181,6 +1187,8 @@ $catalogItem = (new CatalogItem)->storeWithSync(new Request([
     'brand' => json_encode([['ref_id' => $brand->id, 'name' => 'Northwind']]),
 ]));
 ```
+
+Stored documents are shown without `created_at` / `updated_at` and, from the Unreleased version on, without the sync bookkeeping fields `_sync_revision`, `_sync_epoch` and `_sync_refs` ([concurrency](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/concurrency.md)).
 
 The catalog item is stored at once, with the brand copy the request sent. The brand's own list of items is a copy owned by the queue: until a worker runs, it is still empty.
 
@@ -1490,6 +1498,8 @@ Category::findOrFail($category->id)->updateWithSync(new Request(['name' => 'Tent
 Product::findOrFail($product->id)->updateWithSync(new Request(['name' => 'Trail tent 2P', 'price' => 22900]), [], ['request_type' => 'partial']);
 ```
 
+Stored documents are shown without `created_at` / `updated_at` and, from the Unreleased version on, without the sync bookkeeping fields `_sync_revision`, `_sync_epoch` and `_sync_refs` ([concurrency](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/concurrency.md)).
+
 The product's category projection followed the rename:
 
 <!-- example:product-categories:stored products -->
@@ -1701,6 +1711,8 @@ $player = (new Player)->storeWithSync(new Request([
     'team' => json_encode([['ref_id' => $red->id, 'name' => 'Red']]),
 ]));
 ```
+
+Stored documents are shown without `created_at` / `updated_at` and, from the Unreleased version on, without the sync bookkeeping fields `_sync_revision`, `_sync_epoch` and `_sync_refs` ([concurrency](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/concurrency.md)).
 
 <!-- example:team-players:stored teams -->
 ```json
@@ -1994,6 +2006,8 @@ $category = Category::findOrFail($category->id);
 $category->name = 'Data';
 $category->save();
 ```
+
+Stored documents are shown without `created_at` / `updated_at` and, from the Unreleased version on, without the sync bookkeeping fields `_sync_revision`, `_sync_epoch` and `_sync_refs` ([concurrency](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/concurrency.md)).
 
 The plain `save()` renamed the category only; the article keeps the old copy:
 
@@ -3865,9 +3879,32 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 
 ## [Unreleased]
 
+Proposed version: 4.2.0 (minor: new stored fields, a new opt-in option, no API removed). See [docs/4.x/concurrency.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/concurrency.md) and [UPGRADE-4.2.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/UPGRADE-4.2.md).
+
+### Added
+- `clean_embeds_one_targets` option (`MONGO_AUTO_SYNC_CLEAN_EMBEDS_ONE_TARGETS`, default `false`): the synchronous path also removes the source from the `EmbedsOne` targets it stops referencing (`updateWithSync()` moves and `null`) and when it is deleted (`destroyWithSync()`, `batchHandleSubTarget()`), as the background path always does, so both paths leave the same documents (`tests/Concurrency/SyncQueueParityTest.php`: create, update, move, null, delete, repeated delete, SoftDeletes, `EmbedsOne` and `EmbedsMany`). Without it the synchronous path keeps the 3.x behaviour documented in 4.0 / 4.1 (the `EmbedsOne` copy stays); nothing that was kept before is removed unless the option is set. Only the copy of the source itself is removed: an `EmbedsOne` that holds another source is left as is.
+
+### Changed
+- Sources of target sync (an `MDModel` with an `EmbedsOne` / `EmbedsMany` relationship that has a target) store `_sync_revision` (`1` on insert, incremented atomically by every update through the model, documents written by 4.1 included) and `_sync_epoch` (a random incarnation token set on insert); targets store `_sync_refs`, the revision, incarnation and state of each copy written on them. `_sync_epoch` and `_sync_refs` are hidden from `toArray()` / `toJson()` (`MDModel::getHidden()`); the mini models are unchanged. No migration: documents without these fields count as older than any revision and get them with their next write; 4.1 ignores them (rollback: drain the queues, `$unset` the fields if wanted).
+- `destroyWithSync()` removes the target copies after the delete query (4.1: right before it), from the stored state, as the background job does: a hard-deleted source leaves a deletion of its incarnation on its targets, a soft-deleted one a removal at its revision. A `deleted` listener now sees the copies still on the targets.
+- `storeWithSync()` / `updateWithSync()` with synchronous target writes read the revision of the saved source once (one more `find` per call).
+- `SyncTargetJob` payload version 3: carries the incarnation of the source (`sourceEpoch`); jobs queued by 4.1 (version 2) still run.
+
+### Fixed
+- Stale writes of target copies ([roadmap B](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/compatibility/roadmap.md#b-concurrency-p1)): a writer that read an older state of a source (an interleaved `updateWithSync()`, a delayed, reordered, retried or duplicated `SyncTargetJob`) could overwrite the copy of a newer state, add back a reference removed meanwhile (A -> B -> C moves run out of order) or the copy of a deleted source. Every target write is now stamped with the revision and incarnation of the source state it comes from and applied only when the target holds no newer state of that source (one pipeline update, atomic per document; a compare-and-set protocol on Queryable Encryption collections). A source inserted again with the `_id` of a deleted one is synced as a new document. Guarantees and limits: [docs/4.x/concurrency.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/concurrency.md).
+- An update of a source kept the position of its copy in the `EmbedsMany` lists of its targets on the pipeline path only (de28a21): on a target collection that uses Queryable Encryption the copy was still pulled and pushed back at the end of the list. It is now replaced in place (an array filter; the positional operator under `w=0`, which refuses array filters). Copies of the same source already duplicated in an encrypted list are each replaced in place, not merged.
+
+### Security
+- Low (S4, log injection): `InvalidRequestException("Field ... is not writable in relationship ...")` echoed a key of the client's referenced-relationship payload verbatim, so a key with line breaks forged log lines in an application that logs the exception (4.0.0 states that error messages do not include the payload). A plain field name is still quoted as before; any other key is shown as a JSON string of its first 64 characters, control and non-ASCII characters escaped (see [UPGRADE-4.2.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/UPGRADE-4.2.md)).
+
 ### Documentation
 - README rewritten for 4.x; new 4.x guides (inverse embedded relationship sync, queued sync, denormalized read models, EmbedsOne / EmbedsMany propagation, FAQ, alternatives) whose examples are executed by `tests/Docs`.
 - Documentation checks (`composer docs:check`), `llms.txt` / `llms-full.txt` (`composer docs:llms`), and a weekly external link check.
+
+### Known issues
+- Without `clean_embeds_one_targets` the synchronous path still leaves the source in the `EmbedsOne` targets it stops referencing or when it is deleted, while the background path removes it (4.0 / 4.1 known issue, unchanged by default).
+- Stale-write protection does not cover writes made outside the package (raw collection writes, `increment()`, mass updates), copies written by `updateRelationWithSync()` / `removeRelationWithSync()`, nor `target_additional_data`; `_sync_refs` entries are never pruned; under `w=0` on a Queryable Encryption collection the writes are not stamped. Details in [docs/4.x/concurrency.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/concurrency.md#what-is-not-guaranteed).
+- The 4.0.0 known issue "Two `SyncTargetJob`s of the same source running at the same time can leave the older mini model on a target" is fixed.
 
 ## [4.1.0] - 2026-12-12
 

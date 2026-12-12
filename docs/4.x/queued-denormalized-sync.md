@@ -150,6 +150,8 @@ $catalogItem = (new CatalogItem)->storeWithSync(new Request([
 ]));
 ```
 
+Stored documents are shown without `created_at` / `updated_at` and, from the Unreleased version on, without the sync bookkeeping fields `_sync_revision`, `_sync_epoch` and `_sync_refs` ([concurrency](concurrency.md)).
+
 The catalog item is stored at once, with the brand copy the request sent. The brand's own list of items is a copy owned by the queue: until a worker runs, it is still empty.
 
 <!-- example:catalog-brands:stored brands -->

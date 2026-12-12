@@ -124,6 +124,8 @@ $player = (new Player)->storeWithSync(new Request([
 ]));
 ```
 
+Stored documents are shown without `created_at` / `updated_at` and, from the Unreleased version on, without the sync bookkeeping fields `_sync_revision`, `_sync_epoch` and `_sync_refs` ([concurrency](concurrency.md)).
+
 <!-- example:team-players:stored teams -->
 ```json
 {

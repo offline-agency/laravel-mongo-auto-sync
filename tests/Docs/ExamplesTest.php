@@ -156,7 +156,8 @@ test('the example runs as documented', function (string $file, string $id) {
                         ['typeMap' => ['root' => 'array', 'document' => 'array', 'array' => 'array']],
                     );
                     expect($document)->toBeArray($where($block).': document not found');
-                    unset($document['created_at'], $document['updated_at']);
+                    // as the README quickstart: without the timestamps and the sync bookkeeping fields
+                    unset($document['created_at'], $document['updated_at'], $document['_sync_revision'], $document['_sync_epoch'], $document['_sync_refs']);
                     expect(docsExampleNormalise($document, $placeholders))->toEqual($expected, $where($block));
                     break;
                 case 'value':
