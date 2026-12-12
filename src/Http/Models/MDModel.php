@@ -3,13 +3,17 @@
 namespace OfflineAgency\MongoAutoSync\Http\Models;
 
 use InvalidArgumentException;
+use MongoDB\Laravel\Connection as MongoConnection;
 use OfflineAgency\MongoAutoSync\Eloquent\Model as Eloquent;
+use OfflineAgency\MongoAutoSync\Exceptions\DurableSyncException;
 use OfflineAgency\MongoAutoSync\Helpers\RandomSampler;
+use OfflineAgency\MongoAutoSync\Outbox\DurableSync;
 use OfflineAgency\MongoAutoSync\Traits\Helper;
 use OfflineAgency\MongoAutoSync\Traits\MainMongoTrait;
 use OfflineAgency\MongoAutoSync\Traits\ModelAdditionalMethod;
 use OfflineAgency\MongoAutoSync\Traits\PlainMongoTrait;
 use OfflineAgency\MongoAutoSync\Traits\RelationshipMongoTrait;
+use Throwable;
 
 class MDModel extends Eloquent
 {
@@ -45,6 +49,65 @@ class MDModel extends Eloquent
         'created_at',
         'updated_at',
     ];
+
+    /**
+     * With durable sync (DurableSync), a save of a model whose relations have targets runs in a MongoDB transaction
+     * (unless one is open on its connection), so that the outbox intents the observer records are committed with
+     * the document; when the transaction fails the instance gets back its state before the call. Otherwise,
+     * Eloquent's save().
+     *
+     * @param  array{touch?: bool|null}  $options
+     * @return bool
+     *
+     * @throws DurableSyncException
+     */
+    public function save(array $options = [])
+    {
+        return $this->durably(fn () => parent::save($options));
+    }
+
+    /**
+     * With durable sync, a delete runs in a MongoDB transaction as save() does. Otherwise, Eloquent's delete().
+     *
+     * @return bool|null
+     *
+     * @throws DurableSyncException
+     */
+    public function delete()
+    {
+        return $this->durably(fn () => parent::delete());
+    }
+
+    /**
+     * @template TReturn
+     *
+     * @param  callable(): TReturn  $write
+     * @return TReturn
+     *
+     * @throws DurableSyncException
+     */
+    private function durably(callable $write): mixed
+    {
+        if (! DurableSync::requiresTransaction($this)) {
+            return $write();
+        }
+        // inside a transaction of the caller (or of storeWithSync()): the intents join it
+        $connection = $this->getConnection();
+        if (! $connection instanceof MongoConnection || $connection->getSession()?->isInTransaction() === true) {
+            return $write();
+        }
+
+        $state = $this->syncState();
+        try {
+            return $connection->transaction(fn () => $write());
+        } catch (Throwable $e) {
+            // as withTransactionOption(): laravel-mongodb does not report the failed transaction to Laravel
+            $connection->rollBack();
+            $this->restoreSyncState($state);
+
+            throw $e;
+        }
+    }
 
     /**
      * The hidden attributes, with the bookkeeping of target sync (SYNC_EPOCH, SYNC_REFS): never part of toArray() /

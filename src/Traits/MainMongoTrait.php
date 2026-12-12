@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\Log;
 use MongoDB\Laravel\Connection as MongoConnection;
 use OfflineAgency\MongoAutoSync\Context\SyncContext;
 use OfflineAgency\MongoAutoSync\Eloquent\Builder;
+use OfflineAgency\MongoAutoSync\Exceptions\DurableSyncException;
 use OfflineAgency\MongoAutoSync\Exceptions\InvalidConfigurationException;
 use OfflineAgency\MongoAutoSync\Exceptions\InvalidRequestException;
 use OfflineAgency\MongoAutoSync\Exceptions\MongoAutoSyncException;
@@ -18,6 +19,7 @@ use OfflineAgency\MongoAutoSync\Helpers\SyncHelper;
 use OfflineAgency\MongoAutoSync\Http\Models\MDModel;
 use OfflineAgency\MongoAutoSync\Jobs\SyncTargetJob;
 use OfflineAgency\MongoAutoSync\Observers\MongoAutoSyncObserver;
+use OfflineAgency\MongoAutoSync\Outbox\DurableSync;
 use OfflineAgency\MongoAutoSync\Relationships\ReferencedWritePlanner;
 use OfflineAgency\MongoAutoSync\Relationships\SyncStamp;
 use RuntimeException;
@@ -396,7 +398,7 @@ trait MainMongoTrait
             $current = SyncHelper::refIds(Arr::get($this->getAttributes(), $method));
             $removed = SyncHelper::diffIds($entry['removed'], $current);
             if ($removed !== [] || ($entry['changed'] && $current !== [])) {
-                SyncTargetJob::dispatchFor($this, $method, $entry['relation'], $current, $removed);
+                DurableSync::dispatchFor($this, $method, $entry['relation'], $current, $removed, 'save');
             }
         }
     }
@@ -427,7 +429,7 @@ trait MainMongoTrait
                 if ($this->wasSyncCancelled()) {
                     throw $cancelled;
                 }
-            });
+            }, ($options['sync_targets'] ?? true) !== false);
         } catch (Throwable $exception) {
             if ($exception !== $cancelled) {
                 throw $exception;
@@ -514,16 +516,22 @@ trait MainMongoTrait
      * Inside a transaction the caller opened, $operation joins it. A transient transaction error retries the whole
      * operation (3 attempts), each from the state this instance had before the first one. Transactions need a
      * replica set or a sharded cluster: on a standalone server the server's error is thrown and nothing is written.
+     * With durable sync ($durable: the operation syncs targets), the operation runs in a transaction even without
+     * the option, so that the outbox intents it records are committed with it (DurableSync::requiresTransaction()).
      *
      * @param  array<string, mixed>  $options
      *
      * @throws InvalidConfigurationException
+     * @throws DurableSyncException
      */
-    private function withTransactionOption(array $options, callable $operation): void
+    private function withTransactionOption(array $options, callable $operation, bool $durable = false): void
     {
         $transaction = $options['transaction'] ?? false;
         if (! is_bool($transaction)) {
             throw new InvalidConfigurationException('The transaction option must be a boolean.');
+        }
+        if (! $transaction && $durable && DurableSync::requiresTransaction($this)) {
+            $transaction = true;
         }
         if (! $transaction) {
             $operation();
@@ -664,7 +672,7 @@ trait MainMongoTrait
         $deleted = false;
         $this->withTransactionOption($options, function () use ($syncTargets, &$deleted) {
             $deleted = $this->destroyRelationshipsAndDocument((bool) $syncTargets);
-        });
+        }, (bool) $syncTargets);
 
         // Dispatch the destroy event (not when a deleting listener cancelled the delete)
         if ($deleted) {

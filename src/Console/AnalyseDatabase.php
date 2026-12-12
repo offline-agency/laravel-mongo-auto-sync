@@ -10,7 +10,7 @@ use OfflineAgency\MongoAutoSync\Console\Analyse\TargetReader;
 use OfflineAgency\MongoAutoSync\Helpers\IdBatch;
 use OfflineAgency\MongoAutoSync\Helpers\SyncHelper;
 use OfflineAgency\MongoAutoSync\Http\Models\MDModel;
-use OfflineAgency\MongoAutoSync\Jobs\SyncTargetJob;
+use OfflineAgency\MongoAutoSync\Outbox\DurableSync;
 use ReflectionClass;
 use Throwable;
 
@@ -362,7 +362,7 @@ class AnalyseDatabase extends Command
     private function dispatchRepair(MDModel $source, string $method, array $relation, array $repairTargets): bool
     {
         try {
-            SyncTargetJob::dispatchFor($source, $method, $relation, $repairTargets, []);
+            DurableSync::dispatchFor($source, $method, $relation, $repairTargets, [], 'repair');
             $this->dispatched++;
             $this->line(sprintf('Repair job dispatched for %s %s (%s).', $source::class, SyncHelper::toString($source->getKey()), $method));
 
