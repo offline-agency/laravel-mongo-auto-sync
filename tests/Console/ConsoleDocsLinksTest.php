@@ -1,5 +1,7 @@
 <?php
 
+use Tests\Docs\Support\Markdown;
+
 /*
  * The README and the in-repo documentation link to each other with relative paths: every link must point to a
  * file of the repository and, when it names a heading (#anchor) of a Markdown file, to an existing heading.
@@ -11,30 +13,23 @@ function conDocsRoot(): string
 }
 
 /**
- * @return list<string> Markdown files checked, relative to the repository root
+ * @return list<string> Markdown files checked, relative to the repository root: README, CHANGELOG, BENCHMARK,
+ *                      CONTRIBUTING, UPGRADE-*, docs/** and llms*.txt when present
  */
 function conDocsFiles(): array
 {
-    $files = ['README.md', 'CHANGELOG.md', 'UPGRADE-4.0.md', 'UPGRADE-4.1.md', 'BENCHMARK.md', 'CONTRIBUTING.md'];
-    $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator(conDocsRoot().'/docs', FilesystemIterator::SKIP_DOTS));
-    foreach ($iterator as $file) {
-        if ($file instanceof SplFileInfo && $file->getExtension() === 'md') {
-            $files[] = substr($file->getPathname(), strlen(conDocsRoot()) + 1);
-        }
-    }
-    sort($files);
-
-    return $files;
+    return Markdown::allFiles();
 }
 
 /**
- * GitHub heading anchors of a Markdown file (fenced code blocks ignored).
+ * Anchors of a Markdown file: GitHub heading anchors and explicit HTML anchors (<a id="..."> / name="...") outside
+ * fenced code blocks.
  *
  * @return list<string>
  */
 function conDocsAnchors(string $path): array
 {
-    $markdown = (string) preg_replace('/^```.*?^```/ms', '', (string) file_get_contents($path));
+    $markdown = Markdown::prose((string) file_get_contents($path));
     preg_match_all('/^#{1,6}\s+(.+?)\s*#*\s*$/m', $markdown, $headings);
     $anchors = [];
     $seen = [];
@@ -46,7 +41,9 @@ function conDocsAnchors(string $path): array
         $seen[$slug] = ($seen[$slug] ?? 0) + 1;
     }
 
-    return $anchors;
+    preg_match_all('/<[a-z][a-z0-9]*\s[^>]*\b(?:id|name)\s*=\s*["\']([^"\']+)["\']/i', $markdown, $html);
+
+    return [...$anchors, ...$html[1]];
 }
 
 /**
@@ -56,9 +53,10 @@ function conDocsBrokenLinks(): array
 {
     $broken = [];
     foreach (conDocsFiles() as $file) {
-        $markdown = (string) preg_replace('/^```.*?^```/ms', '', (string) file_get_contents(conDocsRoot().'/'.$file));
+        $markdown = Markdown::prose((string) file_get_contents(conDocsRoot().'/'.$file));
         preg_match_all('/\]\(([^)\s]+)(?:\s+"[^"]*")?\)/', $markdown, $links);
-        foreach ($links[1] as $link) {
+        preg_match_all('/<a\s[^>]*\bhref\s*=\s*["\']([^"\']+)["\']/i', $markdown, $hrefs);
+        foreach ([...$links[1], ...$hrefs[1]] as $link) {
             if (preg_match('#^(https?:|mailto:)#', $link)) {
                 continue;
             }

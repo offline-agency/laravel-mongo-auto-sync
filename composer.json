@@ -41,6 +41,13 @@
         "mongodb/mongodb": "<2.4.2"
     },
     "license": "MIT",
+    "homepage": "https://github.com/offline-agency/laravel-mongo-auto-sync",
+    "support": {
+        "issues": "https://github.com/offline-agency/laravel-mongo-auto-sync/issues",
+        "source": "https://github.com/offline-agency/laravel-mongo-auto-sync",
+        "docs": "https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/README.md",
+        "security": "https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/security.md"
+    },
     "authors": [
         {
             "name": "Offline Agency",
@@ -65,7 +72,10 @@
         "test:coverage": "vendor/bin/pest --coverage",
         "lint": "vendor/bin/pint",
         "lint:check": "vendor/bin/pint --test",
-        "stan": "vendor/bin/phpstan analyse"
+        "stan": "vendor/bin/phpstan analyse",
+        "docs:check": "vendor/bin/pest tests/Docs tests/Console/ConsoleDocsLinksTest.php",
+        "docs:llms": "@php bin/build-llms.php",
+        "docs:benchmark": "@php bin/build-benchmark-summary.php"
     },
     "config": {
         "preferred-install": "dist",

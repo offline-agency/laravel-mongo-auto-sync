@@ -1,0 +1,46 @@
+# Configuration
+
+The configuration lives in `config/laravel-mongo-auto-sync.php` (source: `config/laravel-mongo-auto-sync.php`). Publish it with:
+
+```bash
+php artisan vendor:publish --provider="OfflineAgency\MongoAutoSync\MongoAutoSyncServiceProvider" --tag="config"
+```
+
+## Keys
+
+| Key | Env variable | Default | Used by |
+| --- | --- | --- | --- |
+| `model_path` | | `app_path().'/Models'` | Console commands: the directory scanned (recursively) for models. |
+| `model_namespace` | | `'App\Models'` | Console commands: the namespace of `model_path`; a sub-directory maps to a sub-namespace (PSR-4). |
+| `other_models` | | `['user' => ['model_path' => app_path(), 'model_namespace' => 'App']]` | Console commands: extra models outside `model_path`. The key is the class base name in lower case, the class is `model_namespace\Ucfirst(key)` (here `App\User`). Only `model_namespace` is read: the `model_path` of an entry is not read by any command (kept for compatibility; do not rely on it). A missing class is skipped. |
+| `use_background_sync` | `MONGO_AUTO_SYNC_BACKGROUND_SYNC` | `false` | `false`: targets are written inside the `*WithSync` call. `true`: a queued `SyncTargetJob` writes them; a worker is required. See [sync-modes.md](sync-modes.md). |
+| `queue_connection` | `MONGO_AUTO_SYNC_QUEUE_CONNECTION` | `null` | Queue connection of `SyncTargetJob` (`null` or `''`: the application default). |
+| `queue_name` | `MONGO_AUTO_SYNC_QUEUE_NAME` | `null` | Queue name of `SyncTargetJob` (`null` or `''`: the connection's default queue). |
+| `logging` | `MONGO_AUTO_SYNC_LOGGING` | `false` | Log `storeWithSync started ...` / `updateWithSync started ...` at `debug` level. |
+| `missing_relationships` | `MONGO_AUTO_SYNC_MISSING_RELATIONSHIPS` | `'throw'` | What a **full** request without a relationship key does: `'throw'` raises `InvalidRequestException` before anything is written; `'keep'` keeps the stored relationship and refreshes its targets, as a partial request does. Any other value: `InvalidConfigurationException`. See [embedded-relationships.md](embedded-relationships.md#full-and-partial-requests). |
+| `context_resolver` | | `null` | `null`, or the class name of an implementation of `OfflineAgency\MongoAutoSync\Context\SyncContextResolver`, for tenant databases selected at runtime. See [multi-tenancy.md](multi-tenancy.md). |
+| `change_streams` (Unreleased, experimental) | | `models` `[]`, `state_collection` `'mongo_sync_stream_state'` | `mongo-sync:watch`: the allowlist of source models and the collection of resume tokens. See [change-streams.md](change-streams.md). |
+
+`queue_connection` and `queue_name` are read when a job is dispatched (`SyncTargetJob::dispatchFor()` in `src/Jobs/SyncTargetJob.php`); `use_background_sync` is read at every write; the console keys are read when a command runs.
+
+## Example `.env`
+
+```dotenv
+MONGO_AUTO_SYNC_BACKGROUND_SYNC=true
+MONGO_AUTO_SYNC_QUEUE_CONNECTION=redis
+MONGO_AUTO_SYNC_QUEUE_NAME=mongo_auto_sync
+MONGO_AUTO_SYNC_LOGGING=false
+MONGO_AUTO_SYNC_MISSING_RELATIONSHIPS=throw
+```
+
+Run the worker on the same connection and queue: `php artisan queue:work redis --queue=mongo_auto_sync` ([queue-workers.md](queue-workers.md)).
+
+## Not configuration keys
+
+These are per-call options of the sync methods, not config keys (see [api-reference.md](api-reference.md#options-of-the-sync-methods)):
+
+- partial requests: `['request_type' => 'partial']`;
+- disabling target sync for one call: `['sync_targets' => false]`, `destroyWithSync(false)`, `withoutTargetSync()`;
+- transactions: `['transaction' => true]`.
+
+The `fb_id` key of 3.x was removed in 4.0; a published file that still contains it keeps working (the key is ignored).

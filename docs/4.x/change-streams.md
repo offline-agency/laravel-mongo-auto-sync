@@ -12,6 +12,7 @@ for its own writes: for every embedded relationship with a target, `SyncTargetJo
 source, writes its mini model on the targets it references and removes it from the targets it stopped
 referencing.
 
+<!-- docs-check:skip-php -->
 ```php
 // config/laravel-mongo-auto-sync.php
 'change_streams' => [

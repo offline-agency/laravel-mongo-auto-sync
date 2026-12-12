@@ -24,13 +24,17 @@ Proposed version: 4.2.0 (minor: new stored fields, a new opt-in option, no API r
 ### Security
 - Low (S4, log injection): `InvalidRequestException("Field ... is not writable in relationship ...")` echoed a key of the client's referenced-relationship payload verbatim, so a key with line breaks forged log lines in an application that logs the exception (4.0.0 states that error messages do not include the payload). A plain field name is still quoted as before; any other key is shown as a JSON string of its first 64 characters, control and non-ASCII characters escaped (see [UPGRADE-4.2.md](UPGRADE-4.2.md)).
 
+### Documentation
+- README rewritten for 4.x; new 4.x guides (inverse embedded relationship sync, queued sync, denormalized read models, EmbedsOne / EmbedsMany propagation, FAQ, alternatives) whose examples are executed by `tests/Docs`.
+- Documentation checks (`composer docs:check`), `llms.txt` / `llms-full.txt` (`composer docs:llms`), and a weekly external link check.
+
 ### Known issues
 - Without `clean_embeds_one_targets` the synchronous path still leaves the source in the `EmbedsOne` targets it stops referencing or when it is deleted, while the background path removes it (4.0 / 4.1 known issue, unchanged by default).
 - Stale-write protection does not cover writes made outside the package (raw collection writes, `increment()`, mass updates), copies written by `updateRelationWithSync()` / `removeRelationWithSync()`, nor `target_additional_data`; `_sync_refs` entries are never pruned; under `w=0` on a Queryable Encryption collection the writes are not stamped. Details in [docs/4.x/concurrency.md](docs/4.x/concurrency.md#what-is-not-guaranteed).
 - The 4.0.0 known issue "Two `SyncTargetJob`s of the same source running at the same time can leave the older mini model on a target" is fixed.
 
 
-## [4.1.0] - Unreleased
+## [4.1.0] - 2026-12-12
 
 Closes the gaps found in the review of 4.0. See [UPGRADE-4.1.md](UPGRADE-4.1.md) for the migration notes.
 
