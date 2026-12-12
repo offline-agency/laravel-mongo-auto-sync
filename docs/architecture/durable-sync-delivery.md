@@ -1,3 +1,5 @@
+> **Design, not implemented:** this document describes possible future behaviour, not what any 4.x release does. Current documentation: [docs/4.x/README.md](../4.x/README.md).
+
 # F09 – Durable delivery of target sync (design, pending approval)
 
 Status: **DESIGN_DELIVERED_PENDING_APPROVAL**. No table, collection, daemon or service is added by this document. Implementation follows an explicit approval.

@@ -1,3 +1,5 @@
+> **Legacy / historical:** proposals recorded during the 4.0 cycle; items are not implemented unless the CHANGELOG says so (some, such as E, shipped in 4.0). Current documentation: [docs/4.x/README.md](../4.x/README.md).
+
 # Roadmap (proposals, not implemented)
 
 Proposals that came out of the upstream alignment and of the review of #55/#43. Each one needs its own PR, its own tests and an explicit compatibility note. Priorities: **P1** data integrity or security, **P2** correctness/compatibility, **P3** features and tooling.

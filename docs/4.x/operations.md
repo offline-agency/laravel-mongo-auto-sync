@@ -6,6 +6,7 @@ What to configure and run to keep the denormalized copies of `offline-agency/lar
 
 A source copied on many targets, or a target that collects the copies of many sources, grows without bound: a relationship payload can name any number of targets, and an `EmbedsMany` copy list grows with every source. MongoDB rejects a document over 16 MiB (16777216 bytes) with a driver error. The `limits` configuration rejects such writes before they start, with an explicit error instead of a driver error halfway through the write. A limit never truncates a payload or a list.
 
+<!-- docs-check:skip-php -->
 ```php
 // config/laravel-mongo-auto-sync.php
 'limits' => [

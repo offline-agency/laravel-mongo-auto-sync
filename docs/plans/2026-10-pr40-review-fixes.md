@@ -1,3 +1,5 @@
+> **Legacy / historical:** PR material of the 4.0 release cycle, kept as a record; it does not describe the current behaviour. Current documentation: [docs/4.x/README.md](../4.x/README.md).
+
 > Historical document of PR #89. Current requirements and behaviour: README.md, UPGRADE-4.0.md and docs/compatibility/.
 
 # PR #40 Review Fixes Implementation Plan
