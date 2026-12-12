@@ -23,3 +23,7 @@ Up to 4.1 the synchronous path never removed a source from an `EmbedsOne` target
 ```
 
 With the option, a source moved from target A to B, set to `null` or deleted is removed from the `EmbedsOne` of A (only when A still holds the copy of that source). Applications that relied on the copy staying there (for example to show the last known parent of an orphan) must keep the option off.
+
+## 3. Exception message of a non-writable referenced field
+
+`InvalidRequestException("Field ... is not writable in relationship ...")` quotes a field name made of `[A-Za-z0-9_.-]` (up to 64 characters) as before (`'is_admin'`); any other key of the payload is shown as a JSON string of its first 64 characters (`"title\n..."`, control and non-ASCII characters escaped) followed by `...` when it is longer, so a client key cannot forge a log line.
