@@ -1,3 +1,5 @@
+> **Design, not implemented:** this document describes possible future behaviour, not what any 4.x release does. Current documentation: [docs/4.x/README.md](../4.x/README.md).
+
 # Proposal – geospatial utilities (separate from #46)
 
 Status: **proposal for review**, no code. Independent of issue #46 and of PR #40. Prepared on 2026-10-11 against `mongodb/laravel-mongodb` **5.11.0** (latest stable, 2026-09-10), `mongodb/mongodb` 2.5.0, MongoDB 8.0.

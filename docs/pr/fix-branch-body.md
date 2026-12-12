@@ -1,3 +1,5 @@
+> **Legacy / historical:** PR material of the 4.0 release cycle, kept as a record; it does not describe the current behaviour. Current documentation: [docs/4.x/README.md](../4.x/README.md).
+
 ## Summary
 
 Fixes the findings of the PR #40 review on top of `develop`, so that PR #40 (`develop` -> `master`) inherits them. On top of the review items, it drops Laravel 11 (out of security support, every 11.x release is blocked by Composer's advisory policy) and adds Laravel 13.

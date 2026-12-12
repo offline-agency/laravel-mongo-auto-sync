@@ -1,3 +1,5 @@
+> **Design, not implemented:** this document describes possible future behaviour, not what any 4.x release does. Current documentation: [docs/4.x/README.md](../4.x/README.md).
+
 # F03 – Stale-write protection for projections (design, pending approval)
 
 Status: **DESIGN_DELIVERED_PENDING_APPROVAL** (BLOCKED_DESIGN_APPROVAL for the implementation). It introduces a storage contract (new fields in source and target documents), so per the program rules it is reviewed before code changes.

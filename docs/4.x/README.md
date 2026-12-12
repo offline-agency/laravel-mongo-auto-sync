@@ -1,46 +1,76 @@
-# Laravel MongoDB Auto Sync 4.x documentation: automatic sync of inverse embedded relationships
+# Laravel MongoDB Auto Sync 4.x documentation
 
-`offline-agency/laravel-mongo-auto-sync` 4.x keeps denormalized (embedded) copies of Laravel MongoDB documents in sync, synchronously or in the background on a Laravel queue. This index is versioned with the code: every link points to a file of this repository at the same commit.
+`offline-agency/laravel-mongo-auto-sync` keeps the denormalized (embedded) copies of Laravel MongoDB documents in sync: you declare an `EmbedsOne` / `EmbedsMany` relationship and its inverse once, and every `storeWithSync()`, `updateWithSync()` and `destroyWithSync()` writes the source and updates or removes its copy on every target document, synchronously or in the background on a Laravel queue.
 
-The site https://docs.offlineagency.com/laravel-mongo-auto-sync/ documents **3.x only** (`jenssegers/mongodb`, Laravel 5.x - 8.x) and shows an outdated Composer name; it does not apply to 4.x.
+This is the canonical documentation of the 4.x line. It is versioned with the code: every page and link describes the code of the same commit. Pages cite the source files they are based on (`src/...`), so you can check any statement against the code.
+
+The external site https://docs.offlineagency.com/laravel-mongo-auto-sync/ documents **3.x only** (legacy: `jenssegers/mongodb`, Laravel 5.x - 8.x, outdated Composer name). Do not use it for 4.x.
 
 ## Getting started
 
+| Page | What it answers |
+| --- | --- |
+| [Getting started](getting-started.md) | The concepts (source, target, mini model, inverse) and the shortest path to a working sync |
+| [Installation](installation.md) | Requirements, `composer require`, the MongoDB connection, publishing the config |
+| [Configuration](configuration.md) | Every key of `config/laravel-mongo-auto-sync.php` and its environment variable |
+| [Migrating from 3.x to 4.x](migration-3x-to-4x.md) | The upgrade path, with links to the detailed upgrade guides |
+
+## Guides
+
+| Page | What it answers |
+| --- | --- |
+| [Embedded relationships](embedded-relationships.md) | `$items`, `$mongoRelation`, mini models, request payloads, full and partial requests |
+| [Inverse sync](inverse-sync.md) | What is written on the targets, when, and with which values |
+| [Referenced relationships](referenced-relationships.md) | `HasOne` / `HasMany` children written through their parent (summary) |
+| [Synchronous vs background sync](sync-modes.md) | The two sync modes, how to switch, and per-operation opt-outs |
+| [Transactions](transactions.md) | The `'transaction' => true` option, replica-set requirement, atomicity limits |
+| [Multi-tenancy and connections](multi-tenancy.md) | Sources on other connections and tenant databases (summary) |
+
+## Operations
+
+| Page | What it answers |
+| --- | --- |
+| [Queue workers](queue-workers.md) | Running workers for `SyncTargetJob`, retries, failed jobs, deploys |
+| [Consistency model](consistency.md) | Idempotency, concurrency, stale writes, eventual consistency, job ordering |
+| [Performance tuning](performance.md) | Cost model of a sync, fan-out, document size, indexes, chunking |
+| [Console commands](console-commands.md) | Every Artisan command of the package: signature, options, exit codes |
+| [Troubleshooting](troubleshooting.md) | Symptoms, causes and fixes |
+
+## Reference
+
+| Page | What it answers |
+| --- | --- |
+| [API reference](api-reference.md) | Public classes and methods, options, `$mongoRelation` and `$items` keys, config keys, events |
+| [Error handling](error-handling.md) | Every exception class and when it is thrown |
+| [Known limitations](known-limitations.md) | Consolidated known issues of 4.0 and 4.1 |
+| [Compatibility](compatibility.md) | Supported PHP, Laravel, laravel-mongodb, ext-mongodb and MongoDB versions |
+
+Topic pages kept at their historical location (linked from the CHANGELOG and the upgrade guides):
+
+- [Referenced relationships, full reference](../referenced-relationships.md): ownership, revisions, client ids, lifecycle, transactions.
+- [Database and tenant context](../tenancy.md): `SyncContext`, `context_resolver`, payload versions.
+
+Compatibility evidence:
+
+- [Test matrix](../compatibility/test-matrix.md): the verified PHP / Laravel / MongoDB combinations and CI runs.
+- [Differences from `mongodb/laravel-mongodb`](../compatibility/upstream-map.md).
+
+## Project
+
 | Topic | Where |
 | --- | --- |
-| Installation and requirements (PHP 8.4 - 8.6; 4.1: Laravel 12.77+ / 13.46+, `mongodb/laravel-mongodb` 5.12.2+, `ext-mongodb` 2.5.10+; 4.0.0: Laravel 12.69+ / 13.30+, `ext-mongodb` 2.4+) | [README: Installation](../../README.md#installation) |
-| Quickstart: two models with an inverse `EmbedsMany`, the request payloads, `storeWithSync()` / `updateWithSync()` and the stored documents (executed by `tests/Console/ConsoleReadmeQuickstartTest.php`) | [README: Quickstart](../../README.md#quickstart-embedded-sync-in-40) |
-| Synchronous vs background (queue) sync, limits side by side | [README: Synchronous vs background sync](../../README.md#synchronous-vs-background-queue-sync) |
-| Configuration keys and environment variables | [README: Configuration](../../README.md#configuration) |
-| Upgrading from 3.x (driver, namespaces, removed methods, exceptions, full requests) | [UPGRADE-4.0.md](../../UPGRADE-4.0.md) |
-| Upgrading from 4.0 to 4.1 (dependency floors, scoped target writes, events, sampling, console commands) | [UPGRADE-4.1.md](../../UPGRADE-4.1.md) |
+| Project README and quickstart (executed by `tests/Console/ConsoleReadmeQuickstartTest.php`) | [README.md](../../README.md) |
+| Benchmark | [BENCHMARK.md](../../BENCHMARK.md) |
+| Security policy | [security.md](security.md) |
+| Contributing | [CONTRIBUTING.md](../../CONTRIBUTING.md) |
+| Changelog | [CHANGELOG.md](../../CHANGELOG.md) |
+| Upgrade guides | [3.x to 4.0](../../UPGRADE-4.0.md), [4.0 to 4.1](../../UPGRADE-4.1.md) |
+| Historical: issue triage before the 4.0.0 release | [compatibility/issue-triage.md](../compatibility/issue-triage.md) |
+| Proposals, **not implemented** | [compatibility/roadmap.md](../compatibility/roadmap.md) |
 
-## Embedded and referenced relationships
+### Designs not implemented in 4.x
 
-| Topic | Where |
-| --- | --- |
-| Background sync with `SyncTargetJob`: eventual consistency, coalescing, transactions | [README: Background sync](../../README.md#background-sync), [UPGRADE-4.0.md §5](../../UPGRADE-4.0.md#5-background-sync-opt-in) |
-| Disabling target sync for one operation (`sync_targets`, `withoutTargetSync()`, `destroyWithSync(false)`) | [README](../../README.md#disabling-target-sync-for-one-operation) |
-| Referenced relationships (`HasOne` / `HasMany`): ownership, revisions, client ids, transactions | [referenced-relationships.md](../referenced-relationships.md) |
-| Connections and tenant databases (`SyncContext`, `context_resolver`) | [tenancy.md](../tenancy.md) |
-
-## Console commands
-
-`mongo-sync:check-config`, `mongo-sync:analyse [--fix]`, `mongo-sync:sync-collection {model}`, `mongo-sync:benchmark {model} {count} [--force]`, `drop:collection {collection_name} [--force]`, `model-doc:generate`: [README: Console Commands](../../README.md#console-commands). Benchmark notes: [BENCHMARK.md](../../BENCHMARK.md).
-
-## Limits, compatibility and status
-
-| Topic | Where |
-| --- | --- |
-| Known issues of 4.1 and 4.0 | [CHANGELOG: Known issues](../../CHANGELOG.md#known-issues) |
-| Verified PHP / Laravel / MongoDB combinations and CI evidence | [compatibility/test-matrix.md](../compatibility/test-matrix.md) |
-| Status of the issues addressed by 4.0 | [compatibility/issue-triage.md](../compatibility/issue-triage.md) |
-| Open proposals (concurrency, growth limits, benchmark, …) | [compatibility/roadmap.md](../compatibility/roadmap.md) |
-| Differences from `mongodb/laravel-mongodb` | [compatibility/upstream-map.md](../compatibility/upstream-map.md) |
-
-## Designs not implemented in 4.0
-
-These documents are designs pending approval: they describe possible future behaviour, not what 4.0 does.
+These documents are designs pending approval. They describe possible future behaviour, **not** what any 4.x release does: do not rely on them.
 
 - [Stale-write protection for projections (F03)](../architecture/stale-write-protection.md)
 - [Durable delivery of target sync (F09)](../architecture/durable-sync-delivery.md)
