@@ -66,7 +66,8 @@
         "lint": "vendor/bin/pint",
         "lint:check": "vendor/bin/pint --test",
         "stan": "vendor/bin/phpstan analyse",
-        "docs:check": "vendor/bin/pest tests/Docs tests/Console/ConsoleDocsLinksTest.php"
+        "docs:check": "vendor/bin/pest tests/Docs tests/Console/ConsoleDocsLinksTest.php",
+        "docs:llms": "@php bin/build-llms.php"
     },
     "config": {
         "preferred-install": "dist",
