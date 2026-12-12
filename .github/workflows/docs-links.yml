@@ -1,0 +1,60 @@
+# .github/workflows/docs-links.yml
+# External links of the documentation (lychee). Non-blocking: not a required check and not part of build-ci.yml;
+# internal links, anchors and the other documentation checks run offline in the Pest suite (tests/Docs).
+name: Docs links
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 6 * * 1'
+  pull_request:
+    paths:
+      - '**.md'
+      - 'llms*.txt'
+      - '.github/workflows/docs-links.yml'
+
+concurrency:
+  group: docs-links-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  lychee:
+    name: External links
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Restore the lychee cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .lycheecache
+          key: lychee-${{ github.sha }}
+          restore-keys: lychee-
+
+      - name: Check external links
+        uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
+        with:
+          fail: true
+          args: >-
+            --no-progress
+            --cache
+            --max-cache-age 1d
+            --max-retries 3
+            --accept 200,206,429
+            --exclude-path vendor
+            --exclude-path tests
+            --exclude '^https://img\.shields\.io/'
+            --exclude '^https://poser\.pugx\.org/'
+            --exclude '^https://codecov\.io/.+/graph/badge\.svg'
+            --exclude '/actions/workflows/.+/badge\.svg'
+            --exclude '^https://packagist\.org/api/'
+            --exclude '^mailto:'
+            './**/*.md'
+            './llms*.txt'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
