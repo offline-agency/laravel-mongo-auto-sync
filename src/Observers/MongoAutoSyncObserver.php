@@ -5,7 +5,7 @@ namespace OfflineAgency\MongoAutoSync\Observers;
 use Illuminate\Support\Arr;
 use OfflineAgency\MongoAutoSync\Helpers\SyncHelper;
 use OfflineAgency\MongoAutoSync\Http\Models\MDModel;
-use OfflineAgency\MongoAutoSync\Jobs\SyncTargetJob;
+use OfflineAgency\MongoAutoSync\Outbox\DurableSync;
 
 class MongoAutoSyncObserver
 {
@@ -55,7 +55,7 @@ class MongoAutoSyncObserver
             }
 
             if ($removed !== [] || ($current !== [] && $changed)) {
-                SyncTargetJob::dispatchFor($model, $method, $relation, $current, $removed);
+                DurableSync::dispatchFor($model, $method, $relation, $current, $removed, 'save');
             }
         }
     }
@@ -70,7 +70,7 @@ class MongoAutoSyncObserver
             $removed = SyncHelper::refIds(Arr::get($model->getAttributes(), $method));
 
             if ($removed !== []) {
-                SyncTargetJob::dispatchFor($model, $method, $relation, [], $removed);
+                DurableSync::dispatchFor($model, $method, $relation, [], $removed, 'delete');
             }
         }
     }

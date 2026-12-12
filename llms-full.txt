@@ -161,6 +161,7 @@ php artisan vendor:publish --provider="OfflineAgency\MongoAutoSync\MongoAutoSync
 | `queue_name` | `MONGO_AUTO_SYNC_QUEUE_NAME` | `null` | Queue of `SyncTargetJob` (`null`: the connection's default queue). |
 | `missing_relationships` | `MONGO_AUTO_SYNC_MISSING_RELATIONSHIPS` | `throw` | A full request without a declared relationship: `throw` an `InvalidRequestException`, or `keep` the stored relationship. |
 | `clean_embeds_one_targets` (Unreleased) | `MONGO_AUTO_SYNC_CLEAN_EMBEDS_ONE_TARGETS` | `false` | `true`: the synchronous path also removes the source from the `EmbedsOne` targets it stops referencing and when it is deleted, as the background path does. |
+| `durable_sync`, `outbox.*` (Unreleased) | `MONGO_AUTO_SYNC_DURABLE_SYNC` | `false` | `'outbox'`: background sync records transactional outbox intents applied by `mongo-sync:outbox` (replica set); `'outbox_best_effort'` also on a standalone server, without atomicity ([durable background sync](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/durable-sync.md)). |
 | `change_streams.*` (Unreleased, experimental) | | no models | Allowlist and state collection of `mongo-sync:watch` ([change streams](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/change-streams.md)). |
 | `logging` | `MONGO_AUTO_SYNC_LOGGING` | `false` | Log the sync calls at `debug` level (no request values). |
 | `context_resolver` | | `null` | A `SyncContextResolver` class for tenant databases selected at runtime ([multi-tenancy](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/multi-tenancy.md)). |
@@ -390,7 +391,7 @@ Next: [getting started](https://github.com/offline-agency/laravel-mongo-auto-syn
 | `destroyWithSync()` and `EmbedsOne` inverses | not cleared (3.x behaviour); cleared with `clean_embeds_one_targets=true` (Unreleased) | cleared |
 | Concurrent writes of the same source | the newest state wins: target writes are conditional on the source revision (Unreleased, [concurrency](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/concurrency.md)) | same: a delayed, reordered or retried job never overwrites a newer copy nor adds back a removed one |
 | Inside a transaction | copy writes join it | the job is queued at commit, dropped on rollback |
-| Process crash after the source write | n/a | the owed job is lost: no durable outbox |
+| Process crash after the source write | n/a | the owed job is lost, unless the opt-in outbox is on (Unreleased, [durable background sync](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/durable-sync.md)) |
 | Requires | nothing | a running worker |
 
 To queue the copies, set the variables and run a worker on the same connection and queue:
@@ -437,7 +438,7 @@ Limits to know before you adopt it:
 - Plain `save()` / `delete()` propagate only in background mode; raw queries never do.
 - In synchronous mode, deleting or unlinking a source does not clear `EmbedsOne` inverses (unless `clean_embeds_one_targets` is on, Unreleased).
 - Concurrent writes (or jobs) of the same source are not ordered; on 4.1 the last one wins (Unreleased: the newest state wins, [concurrency](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/concurrency.md)).
-- No durable outbox in background mode; repair with `mongo-sync:analyse --fix` or `mongo-sync:sync-collection`.
+- No durable outbox in background mode on 4.1 (Unreleased: an opt-in transactional outbox, [durable background sync](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/durable-sync.md)); repair with `mongo-sync:analyse --fix` or `mongo-sync:sync-collection`.
 - The source stores the copy the request sends; validate relationship payloads in your application ([security](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/security.md)).
 
 Every limit with its workaround: [docs/4.x/known-limitations.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/known-limitations.md) and the [Known issues of the CHANGELOG](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/CHANGELOG.md#known-issues).
@@ -461,13 +462,14 @@ The external site https://docs.offlineagency.com/laravel-mongo-auto-sync/ docume
 | `php artisan mongo-sync:analyse [--fix]` | Finds references whose target does not embed the source back; `--fix` queues a `SyncTargetJob` for each. |
 | `php artisan mongo-sync:sync-collection "App\Models\Post"` | Queues a `SyncTargetJob` for every document of a model, in either sync mode (it adds and rewrites copies, it does not remove them). |
 | `php artisan mongo-sync:benchmark "App\Models\Post" 100 [--force]` | CRUD diagnostic: times insert, read, update and delete of temporary empty documents of a model. |
+| `php artisan mongo-sync:outbox` (Unreleased) | Applies the outbox intents of [durable background sync](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/durable-sync.md). |
 | `php artisan mongo-sync:watch` (Unreleased, experimental) | Syncs writes made outside the package from a change stream ([change streams](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/change-streams.md)). |
 | `php artisan drop:collection Post [--force]` | Destroys every document of the model with `destroyWithSync()`. The argument is the model's class base name. |
 | `php artisan model-doc:generate Post` | Prints a PHPDoc block for the model (argument: the class base name). |
 
 `mongo-sync:benchmark` and `drop:collection` run only in the `local` and `testing` environments unless `--force` is passed. Details and exit codes: [docs/4.x/console-commands.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/console-commands.md).
 
-Package exceptions extend `MongoAutoSyncException`: `InvalidRequestException`, `InvalidConfigurationException`, `InvalidRelationshipException`, `ModelNotFoundException` (console commands only, not Eloquent's), `SyncContextException`, `ReferencedConflictException` and `ConstrainedWriteMissedException`; Unreleased: `ChangeStreamResyncRequiredException` ([error handling](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/error-handling.md)).
+Package exceptions extend `MongoAutoSyncException`: `InvalidRequestException`, `InvalidConfigurationException`, `InvalidRelationshipException`, `ModelNotFoundException` (console commands only, not Eloquent's), `SyncContextException`, `ReferencedConflictException` and `ConstrainedWriteMissedException`; Unreleased: `DurableSyncException`, `ChangeStreamResyncRequiredException` ([error handling](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/error-handling.md)).
 
 ## Quality and support
 
@@ -542,6 +544,7 @@ Each of these pages contains an example that `tests/Docs/ExamplesTest.php` runs 
 | Page | What it answers |
 | --- | --- |
 | [Queue workers](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/queue-workers.md) | Running workers for `SyncTargetJob`, retries, failed jobs, deploys |
+| [Durable background sync](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/durable-sync.md) (Unreleased) | Opt-in transactional outbox: intents committed with the source write, the `mongo-sync:outbox` worker |
 | [Change streams](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/change-streams.md) (Unreleased, experimental) | `mongo-sync:watch`: syncing writes made outside the package, resume tokens, limits |
 | [Consistency model](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/consistency.md) | Idempotency, concurrency, stale writes, eventual consistency, job ordering |
 | [Performance tuning](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/performance.md) | Cost model of a sync, fan-out, document size, indexes, chunking |
@@ -587,7 +590,7 @@ Compatibility evidence:
 These documents are designs pending approval. They describe possible future behaviour, **not** what any 4.x release does: do not rely on them.
 
 - [Stale-write protection for projections (F03)](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/architecture/stale-write-protection.md): implemented, with changes, in the Unreleased version, see [concurrency.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/concurrency.md)
-- [Durable delivery of target sync (F09)](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/architecture/durable-sync-delivery.md)
+- [Durable delivery of target sync (F09)](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/architecture/durable-sync-delivery.md): implemented as an opt-in outbox in the Unreleased version, see [durable-sync.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/durable-sync.md)
 - [Recursive target synchronisation (F10)](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/architecture/recursive-target-sync.md)
 - [Projection registry and services (F11)](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/architecture/projection-services.md)
 - [External-write change-stream adapter (F22)](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/architecture/change-stream-adapter.md): implemented as an experimental proof of concept in the Unreleased version, see [change-streams.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/change-streams.md)
@@ -764,6 +767,8 @@ php artisan vendor:publish --provider="OfflineAgency\MongoAutoSync\MongoAutoSync
 | `logging` | `MONGO_AUTO_SYNC_LOGGING` | `false` | Log `storeWithSync started ...` / `updateWithSync started ...` at `debug` level. |
 | `missing_relationships` | `MONGO_AUTO_SYNC_MISSING_RELATIONSHIPS` | `'throw'` | What a **full** request without a relationship key does: `'throw'` raises `InvalidRequestException` before anything is written; `'keep'` keeps the stored relationship and refreshes its targets, as a partial request does. Any other value: `InvalidConfigurationException`. See [embedded-relationships.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/embedded-relationships.md#full-and-partial-requests). |
 | `context_resolver` | | `null` | `null`, or the class name of an implementation of `OfflineAgency\MongoAutoSync\Context\SyncContextResolver`, for tenant databases selected at runtime. See [multi-tenancy.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/multi-tenancy.md). |
+| `durable_sync` (Unreleased) | `MONGO_AUTO_SYNC_DURABLE_SYNC` | `false` | Background sync only. `'outbox'`: one outbox intent per relationship, committed in the transaction of the source write (replica set; a standalone server is refused with `DurableSyncException`); `'outbox_best_effort'`: the same without atomicity. The intents are applied by `mongo-sync:outbox`. See [durable-sync.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/durable-sync.md). |
+| `outbox` (Unreleased) | `MONGO_AUTO_SYNC_OUTBOX_COLLECTION` (`collection`) | `collection` `'mongo_sync_outbox'`, `max_attempts` `5`, `backoff_seconds` `10`, `max_backoff_seconds` `3600`, `lease_seconds` `60`, `retention_days` `7` | `mongo-sync:outbox`: the intents collection, retries with exponential backoff before a dead letter, the claim lease, how long applied intents are kept. See [durable-sync.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/durable-sync.md). |
 | `change_streams` (Unreleased, experimental) | | `models` `[]`, `state_collection` `'mongo_sync_stream_state'` | `mongo-sync:watch`: the allowlist of source models and the collection of resume tokens. See [change-streams.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/change-streams.md). |
 
 `queue_connection` and `queue_name` are read when a job is dispatched (`SyncTargetJob::dispatchFor()` in `src/Jobs/SyncTargetJob.php`); `use_background_sync` is read at every write; the console keys are read when a command runs.
@@ -3887,6 +3892,7 @@ Proposed version: 4.2.0 (minor: new stored fields, a new opt-in option, no API r
 
 ### Added
 - `clean_embeds_one_targets` option (`MONGO_AUTO_SYNC_CLEAN_EMBEDS_ONE_TARGETS`, default `false`): the synchronous path also removes the source from the `EmbedsOne` targets it stops referencing (`updateWithSync()` moves and `null`) and when it is deleted (`destroyWithSync()`, `batchHandleSubTarget()`), as the background path always does, so both paths leave the same documents (`tests/Concurrency/SyncQueueParityTest.php`: create, update, move, null, delete, repeated delete, SoftDeletes, `EmbedsOne` and `EmbedsMany`). Without it the synchronous path keeps the 3.x behaviour documented in 4.0 / 4.1 (the `EmbedsOne` copy stays); nothing that was kept before is removed unless the option is set. Only the copy of the source itself is removed: an `EmbedsOne` that holds another source is left as is.
+- Opt-in durable background sync (roadmap F09, [docs/4.x/durable-sync.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/durable-sync.md)): `durable_sync => 'outbox'` records one outbox intent per relationship in the source's database, in the MongoDB transaction of the source write (plain `save()` / `delete()` of a model with targets included), instead of pushing `SyncTargetJob`; `php artisan mongo-sync:outbox` applies the intents at least once (atomic claim with a lease, acknowledgement by the lease owner only, exponential backoff, dead letters after `outbox.max_attempts`, pruning after `outbox.retention_days`, `--setup` for the indexes, `--requeue-dead`). A standalone server is refused with `DurableSyncException` before anything is written; `'outbox_best_effort'` accepts a non-atomic intent there. New config keys `durable_sync` and `outbox.*`, `SyncTargetJob::make()`. Off by default: nothing changes without the option.
 - Experimental, opt-in proof of concept: `mongo-sync:watch` syncs the targets of writes made outside the package (raw driver, other services) from a MongoDB change stream on an allowlist of source models (`change_streams.models` or `--model`). Replica set or sharded cluster only (fails fast on a standalone server); the resume token is stored after each event's sync (at-least-once, idempotent replays); moves and deletes need pre-images (`changeStreamPreAndPostImages`); invalidate, drop / rename, a lost resume token or a missing pre-image exit with code 2 and ask for `mongo-sync:analyse --fix` and `--reset`. See [docs/4.x/change-streams.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/change-streams.md).
 
 ### Changed
