@@ -2,6 +2,8 @@
 
 Status: **DESIGN_DELIVERED_PENDING_APPROVAL**. Current behaviour is unchanged: only single-hop sync (source → its direct targets), on both paths. Recursive propagation is not cascade deletion.
 
+A narrower, opt-in part is implemented as an experiment: copies at **declared nested paths inside one target** (no propagation to the targets of the target), see [docs/4.x/nested-targets.md](../4.x/nested-targets.md).
+
 ## 1. Problem
 
 A target can itself be the source of other projections (Article → Category → Menu). Today, updating Article refreshes the Article mini model inside Category, but Category's own projection inside Menu is not refreshed when the change affects fields Category projects. The pre-4.0 code attempted level > 1 sync with a malformed request key and never worked.

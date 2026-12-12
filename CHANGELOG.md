@@ -3,6 +3,11 @@
 All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- Experimental, opt-in (`nested_targets.enabled`, default off): declared nested targets. A relationship can list `nestedTargets` paths of its target (for example `sections.articles`, `meta.pick`) where copies of the source are refreshed in place and removed on move / delete, on the synchronous and the background path (`NestedTargetSyncJob`). Paths are validated (allowlisted segments, `max_depth` 3, cycles rejected) and a write reaching more than `max_targets` targets throws `NestedTargetBudgetExceededException` before anything is written. No nested copy is ever placed by the package. See [docs/4.x/nested-targets.md](docs/4.x/nested-targets.md).
+
 ## [4.1.0] - Unreleased
 
 Closes the gaps found in the review of 4.0. See [UPGRADE-4.1.md](UPGRADE-4.1.md) for the migration notes.

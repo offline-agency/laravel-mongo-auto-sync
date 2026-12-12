@@ -6,6 +6,7 @@ use Illuminate\Support\Arr;
 use OfflineAgency\MongoAutoSync\Helpers\SyncHelper;
 use OfflineAgency\MongoAutoSync\Http\Models\MDModel;
 use OfflineAgency\MongoAutoSync\Jobs\SyncTargetJob;
+use OfflineAgency\MongoAutoSync\Nested\NestedTargetSyncJob;
 
 class MongoAutoSyncObserver
 {
@@ -56,6 +57,7 @@ class MongoAutoSyncObserver
 
             if ($removed !== [] || ($current !== [] && $changed)) {
                 SyncTargetJob::dispatchFor($model, $method, $relation, $current, $removed);
+                NestedTargetSyncJob::dispatchFor($model, $method, $relation, $current, $removed);
             }
         }
     }
@@ -71,6 +73,7 @@ class MongoAutoSyncObserver
 
             if ($removed !== []) {
                 SyncTargetJob::dispatchFor($model, $method, $relation, [], $removed);
+                NestedTargetSyncJob::dispatchFor($model, $method, $relation, [], $removed);
             }
         }
     }

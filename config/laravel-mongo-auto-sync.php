@@ -20,4 +20,12 @@ return [
     'missing_relationships' => env('MONGO_AUTO_SYNC_MISSING_RELATIONSHIPS', 'throw'),
     // null, or a class implementing OfflineAgency\MongoAutoSync\Context\SyncContextResolver for tenant databases
     'context_resolver' => null,
+    // experimental: copies of a source declared inside the embedded documents of a target ('nestedTargets' of a
+    // relationship, docs/4.x/nested-targets.md). max_depth = segments per path, max_targets = target documents one
+    // write may reach (NestedTargetBudgetExceededException beyond it)
+    'nested_targets' => [
+        'enabled' => (bool) env('MONGO_AUTO_SYNC_NESTED_TARGETS', false),
+        'max_depth' => 3,
+        'max_targets' => 500,
+    ],
 ];

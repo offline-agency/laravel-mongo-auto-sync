@@ -7,6 +7,7 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Str;
 use OfflineAgency\MongoAutoSync\Exceptions\InvalidConfigurationException;
 use OfflineAgency\MongoAutoSync\Helpers\SyncHelper;
+use OfflineAgency\MongoAutoSync\Nested\NestedTargets;
 
 class CheckModelConfig extends Command
 {
@@ -105,6 +106,9 @@ class CheckModelConfig extends Command
             if (! is_string($relation['modelTarget']) || ! class_exists($relation['modelTarget'])) {
                 throw new InvalidConfigurationException(sprintf("Relation %s in %s refers to non-existent target model '%s'", $method, $modelClass, is_string($relation['modelTarget']) ? $relation['modelTarget'] : get_debug_type($relation['modelTarget'])));
             }
+
+            // declared nested targets (experimental): paths, depth, cycles
+            NestedTargets::paths($modelClass, $method, SyncHelper::attributes($relation));
 
             // Check if methodOnTarget exists as a property or method?
             // It's usually a property for EmbedsMany/One, or method for HasMany/One?

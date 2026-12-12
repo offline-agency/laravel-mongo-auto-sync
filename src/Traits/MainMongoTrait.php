@@ -16,6 +16,7 @@ use OfflineAgency\MongoAutoSync\Exceptions\MongoAutoSyncException;
 use OfflineAgency\MongoAutoSync\Helpers\SyncHelper;
 use OfflineAgency\MongoAutoSync\Http\Models\MDModel;
 use OfflineAgency\MongoAutoSync\Jobs\SyncTargetJob;
+use OfflineAgency\MongoAutoSync\Nested\NestedTargetSyncJob;
 use OfflineAgency\MongoAutoSync\Observers\MongoAutoSyncObserver;
 use OfflineAgency\MongoAutoSync\Relationships\ReferencedWritePlanner;
 use RuntimeException;
@@ -335,6 +336,7 @@ trait MainMongoTrait
             $removed = SyncHelper::diffIds($entry['removed'], $current);
             if ($removed !== [] || ($entry['changed'] && $current !== [])) {
                 SyncTargetJob::dispatchFor($this, $method, $entry['relation'], $current, $removed);
+                NestedTargetSyncJob::dispatchFor($this, $method, $entry['relation'], $current, $removed);
             }
         }
     }
@@ -642,8 +644,10 @@ trait MainMongoTrait
                 ReferencedWritePlanner::assertKeyedById($method, new $model);
             }
         }
+        // declared nested targets (experimental): validated and budgeted before anything is deleted
+        $nested = $this->planNestedTargetRemovals($relations);
 
-        $this->pendingDeleteCascade = function () use ($relations, $deletesChildren) {
+        $this->pendingDeleteCascade = function () use ($relations, $deletesChildren, $nested) {
             foreach ($relations as $method => $relation) {
                 $type = $relation['type'];
                 if (SyncHelper::is_HM($type) || SyncHelper::is_HO($type)) {
@@ -658,6 +662,7 @@ trait MainMongoTrait
                     $typeOnTarget = Arr::get($relation, 'typeOnTarget', 'EmbedsMany');
                     // Delete EmbedsMany or EmbedsOne on Target
                     $this->deleteTargetObj($method, SyncHelper::toString($relation['modelTarget']), SyncHelper::toString($relation['methodOnTarget']), SyncHelper::is_EO($type), SyncHelper::is_EO($typeOnTarget), SyncHelper::is_EM($typeOnTarget));
+                    $this->deleteNestedTargetCopies($method, $relation, $nested[$method] ?? []);
                 }
             }
         };
