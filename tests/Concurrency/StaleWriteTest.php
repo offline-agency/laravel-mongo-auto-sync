@@ -245,6 +245,7 @@ it('does not add back the copies of a deleted source', function (string $delete)
     // the stale jobs read the source; it is deleted (synchronously, or by its queued jobs) before they write
     stlOnRetrieved(function () use ($id, $delete, $many, $one) {
         if ($delete === 'sync') {
+            config()->set('laravel-mongo-auto-sync.clean_embeds_one_targets', true);
             WrtSource::findOrFail($id)->destroyWithSync();
 
             return;
@@ -257,11 +258,9 @@ it('does not add back the copies of a deleted source', function (string $delete)
     array_walk($stale, fn (SyncTargetJob $job) => $job->handle());
 
     expect(stlCopies($many))->toBe([])
-        ->and(stlEntry($many, 'sources', $id))->toMatchArray(['s' => -1, 'e' => $epoch]);
-    if ($delete === 'queue') {
-        expect(stlMain($one))->toBeNull()
-            ->and(stlEntry($one, 'main_source', $id))->toMatchArray(['s' => -1, 'e' => $epoch]);
-    }
+        ->and(stlEntry($many, 'sources', $id))->toMatchArray(['s' => -1, 'e' => $epoch])
+        ->and(stlMain($one))->toBeNull()
+        ->and(stlEntry($one, 'main_source', $id))->toMatchArray(['s' => -1, 'e' => $epoch]);
 })->with(['synchronous destroyWithSync' => 'sync', 'queued deletion jobs' => 'queue']);
 
 it('writes the copies of a source inserted again with the id of a deleted one, and refuses the stale writer of the deleted one', function () {
@@ -371,6 +370,7 @@ it('keeps the revisions of the same ids in two databases apart', function () {
 });
 
 it('removes the copies of a soft-deleted source at its revision and writes them back when it is restored', function (bool $background) {
+    config()->set('laravel-mongo-auto-sync.clean_embeds_one_targets', true);
     [$many, $one] = stlTargets(2);
     $source = (new StlSoftSource)->storeWithSync(new Request, stlPayload('v1', [$many], $one));
     $id = $source->id;
@@ -380,11 +380,9 @@ it('removes the copies of a soft-deleted source at its revision and writes them 
 
     expect(stlRaw('stl_soft_sources', $id))->toHaveKey('deleted_at')
         ->and(stlCopies($many))->toBe([])
-        ->and(stlEntry($many, 'sources', $id))->toMatchArray(['r' => 2, 's' => 0]);
-    if ($background) {
-        expect(stlMain($one))->toBeNull()
-            ->and(stlEntry($one, 'main_source', $id))->toMatchArray(['r' => 2, 's' => 0]);
-    }
+        ->and(stlEntry($many, 'sources', $id))->toMatchArray(['r' => 2, 's' => 0])
+        ->and(stlMain($one))->toBeNull()
+        ->and(stlEntry($one, 'main_source', $id))->toMatchArray(['r' => 2, 's' => 0]);
 
     $restored = StlSoftSource::withTrashed()->findOrFail($id);
     $restored->restore();

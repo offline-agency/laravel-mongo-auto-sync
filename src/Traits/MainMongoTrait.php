@@ -732,7 +732,7 @@ trait MainMongoTrait
      * stored state, as the background job writes them (SyncTargetJob::syncStoredSource()): a document that no longer
      * exists leaves a deletion of its incarnation on its targets, so a stale writer that read it before the delete
      * cannot add its copy back; a soft-deleted document (still stored, outside its scopes) leaves a removal at its
-     * revision. EmbedsOne targets are not cleaned (3.x behaviour).
+     * revision. EmbedsOne targets are cleaned only with the clean_embeds_one_targets option (3.x behaviour without).
      *
      * @param  array<string, array<string, mixed>>  $relations
      *
@@ -749,8 +749,18 @@ trait MainMongoTrait
             if (! SyncHelper::hasTarget($relation) || ! (SyncHelper::is_EO($type) || SyncHelper::is_EM($type)) || $targetIds === []) {
                 continue;
             }
-            SyncTargetJob::syncStoredSource(static::class, SyncHelper::storedKey($this), SyncStamp::epochOf($this->getAttributes()[MDModel::SYNC_EPOCH] ?? null), $method, $relation, [], $targetIds, [], [], SyncContext::connectionName($this), false);
+            SyncTargetJob::syncStoredSource(static::class, SyncHelper::storedKey($this), SyncStamp::epochOf($this->getAttributes()[MDModel::SYNC_EPOCH] ?? null), $method, $relation, [], $targetIds, [], [], SyncContext::connectionName($this), self::cleansEmbedsOneTargets());
         }
+    }
+
+    /**
+     * Whether the synchronous path removes the source from the EmbedsOne targets it stops referencing and when it is
+     * deleted, as the background path always does (config clean_embeds_one_targets; default false: the EmbedsOne
+     * copy stays, 3.x behaviour).
+     */
+    private static function cleansEmbedsOneTargets(): bool
+    {
+        return (bool) config('laravel-mongo-auto-sync.clean_embeds_one_targets', false);
     }
 
     /**

@@ -5,7 +5,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 
 ## [Unreleased]
 
-Proposed version: 4.2.0 (minor: new stored fields, no API removed). See [docs/4.x/concurrency.md](docs/4.x/concurrency.md).
+Proposed version: 4.2.0 (minor: new stored fields, a new opt-in option, no API removed). See [docs/4.x/concurrency.md](docs/4.x/concurrency.md) and [UPGRADE-4.2.md](UPGRADE-4.2.md).
+
+### Added
+- `clean_embeds_one_targets` option (`MONGO_AUTO_SYNC_CLEAN_EMBEDS_ONE_TARGETS`, default `false`): the synchronous path also removes the source from the `EmbedsOne` targets it stops referencing (`updateWithSync()` moves and `null`) and when it is deleted (`destroyWithSync()`, `batchHandleSubTarget()`), as the background path always does, so both paths leave the same documents (`tests/Concurrency/SyncQueueParityTest.php`: create, update, move, null, delete, repeated delete, SoftDeletes, `EmbedsOne` and `EmbedsMany`). Without it the synchronous path keeps the 3.x behaviour documented in 4.0 / 4.1 (the `EmbedsOne` copy stays); nothing that was kept before is removed unless the option is set. Only the copy of the source itself is removed: an `EmbedsOne` that holds another source is left as is.
 
 ### Changed
 - Sources of target sync (an `MDModel` with an `EmbedsOne` / `EmbedsMany` relationship that has a target) store `_sync_revision` (`1` on insert, incremented atomically by every update through the model, documents written by 4.1 included) and `_sync_epoch` (a random incarnation token set on insert); targets store `_sync_refs`, the revision, incarnation and state of each copy written on them. `_sync_epoch` and `_sync_refs` are hidden from `toArray()` / `toJson()` (`MDModel::getHidden()`); the mini models are unchanged. No migration: documents without these fields count as older than any revision and get them with their next write; 4.1 ignores them (rollback: drain the queues, `$unset` the fields if wanted).
@@ -18,6 +21,7 @@ Proposed version: 4.2.0 (minor: new stored fields, no API removed). See [docs/4.
 - An update of a source kept the position of its copy in the `EmbedsMany` lists of its targets on the pipeline path only (de28a21): on a target collection that uses Queryable Encryption the copy was still pulled and pushed back at the end of the list. It is now replaced in place (an array filter; the positional operator under `w=0`, which refuses array filters). Copies of the same source already duplicated in an encrypted list are each replaced in place, not merged.
 
 ### Known issues
+- Without `clean_embeds_one_targets` the synchronous path still leaves the source in the `EmbedsOne` targets it stops referencing or when it is deleted, while the background path removes it (4.0 / 4.1 known issue, unchanged by default).
 - Stale-write protection does not cover writes made outside the package (raw collection writes, `increment()`, mass updates), copies written by `updateRelationWithSync()` / `removeRelationWithSync()`, nor `target_additional_data`; `_sync_refs` entries are never pruned; under `w=0` on a Queryable Encryption collection the writes are not stamped. Details in [docs/4.x/concurrency.md](docs/4.x/concurrency.md#what-is-not-guaranteed).
 - The 4.0.0 known issue "Two `SyncTargetJob`s of the same source running at the same time can leave the older mini model on a target" is fixed.
 

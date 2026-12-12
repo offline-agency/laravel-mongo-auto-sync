@@ -191,8 +191,8 @@ trait RelationshipMongoTrait
         $targetModel = SyncContext::targetModel(static::class, SyncContext::connectionName($this), SyncHelper::toString($relation['modelTarget']));
         TargetWriter::assertScopeCanFilter($targetModel);
         $write['targetModel'] = $targetModel;
-        // the synchronous path only cleans EmbedsMany targets (unchanged since 3.x)
-        $write['removals'] = $write['isEM'] ? SyncHelper::diffIds($stored, SyncHelper::refIds($objs)) : [];
+        // the synchronous path cleans EmbedsOne targets only with the clean_embeds_one_targets option (3.x: never)
+        $write['removals'] = $write['isEM'] || ($write['isEO'] && self::cleansEmbedsOneTargets()) ? SyncHelper::diffIds($stored, SyncHelper::refIds($objs)) : [];
 
         return $write;
     }
@@ -211,7 +211,7 @@ trait RelationshipMongoTrait
     {
         if ($stamp === null) {
             $upserts = array_values(array_filter($write['upserts'], fn (mixed $id) => is_int($id) || is_string($id)));
-            SyncTargetJob::syncStoredSource(static::class, SyncHelper::storedKey($this), SyncStamp::epochOf($this->getAttributes()[MDModel::SYNC_EPOCH] ?? null), $write['method'], $write['relation'], $upserts, $write['removals'], [], $this->getTargetAdditionalData(), SyncContext::connectionName($this), false);
+            SyncTargetJob::syncStoredSource(static::class, SyncHelper::storedKey($this), SyncStamp::epochOf($this->getAttributes()[MDModel::SYNC_EPOCH] ?? null), $write['method'], $write['relation'], $upserts, $write['removals'], [], $this->getTargetAdditionalData(), SyncContext::connectionName($this), self::cleansEmbedsOneTargets());
 
             return;
         }
@@ -342,8 +342,8 @@ trait RelationshipMongoTrait
      */
     public function batchHandleSubTarget(array $targetIds, string $modelTarget, string $methodOnTarget, bool $is_EO_target, bool $is_EM_target)
     {
-        if (! $is_EM_target) {
-            return; // the synchronous path only cleans EmbedsMany targets (unchanged since 3.x)
+        if (! $is_EM_target && ! ($is_EO_target && self::cleansEmbedsOneTargets())) {
+            return; // EmbedsOne targets only with the clean_embeds_one_targets option (3.x: never)
         }
 
         $modelInstance = SyncContext::targetModel(static::class, SyncContext::connectionName($this), $modelTarget);

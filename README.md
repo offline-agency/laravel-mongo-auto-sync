@@ -323,7 +323,7 @@ Sending `"tags": "[]"` removes the post from the tag; `$post->destroyWithSync()`
 | Plain `save()` / `delete()` (no `*WithSync`) | targets are not touched | jobs are dispatched by the observer for relationships whose references or data changed |
 | Jobs per operation | none | at most one per relationship (`withCoalescedTargetSync()`); none when nothing changed |
 | Inside a transaction | target writes join the transaction | the job is queued at the commit, dropped on rollback (`ShouldQueueAfterCommit`) |
-| `destroyWithSync()` and `EmbedsOne` inverses | the source stays in `EmbedsOne` inverses (3.x behaviour) | removed from `EmbedsMany` and `EmbedsOne` targets |
+| `EmbedsOne` targets the source stops referencing, `destroyWithSync()` | the source stays in `EmbedsOne` targets (3.x behaviour); with `clean_embeds_one_targets=true` it is removed, as in the background | removed from `EmbedsMany` and `EmbedsOne` targets |
 | Concurrent writes of the same source | the copy of the newest state wins: target writes are conditional on the source revision ([concurrency](docs/4.x/concurrency.md)) | same: reordered, retried or delayed jobs never overwrite a newer copy nor add back a removed one |
 | Nested targets (level > 1) | not synchronised | not synchronised |
 | Process crash after the source write | n/a (same request) | the owed job is lost: in-memory coalescing, no durable outbox ([design](docs/architecture/durable-sync-delivery.md)) |
@@ -345,6 +345,7 @@ Available options:
 | `model_path` | | `app_path('Models')` | Path to your models (used by the console commands). |
 | `model_namespace` | | `App\Models` | Namespace of your models. |
 | `use_background_sync` | `MONGO_AUTO_SYNC_BACKGROUND_SYNC` | `false` | `false`: target collections are updated synchronously inside `storeWithSync()` / `updateWithSync()` / `destroyWithSync()`. `true`: the target updates are dispatched as a queued `SyncTargetJob` (eventual consistency): a queue worker must be running. |
+| `clean_embeds_one_targets` | `MONGO_AUTO_SYNC_CLEAN_EMBEDS_ONE_TARGETS` | `false` | `true`: the synchronous path also removes the source from the `EmbedsOne` targets it stops referencing (`updateWithSync()`, moves, `null`) and when it is deleted (`destroyWithSync()`), as the background path always does. `false`: the `EmbedsOne` copy stays on those targets (3.x behaviour). |
 | `queue_connection` | `MONGO_AUTO_SYNC_QUEUE_CONNECTION` | `null` | Queue connection used by `SyncTargetJob` (`null` = the application default). |
 | `queue_name` | `MONGO_AUTO_SYNC_QUEUE_NAME` | `null` | Queue name used by `SyncTargetJob` (`null` = the connection default). |
 | `logging` | `MONGO_AUTO_SYNC_LOGGING` | `false` | Log `storeWithSync` / `updateWithSync` calls at `debug` level. |
