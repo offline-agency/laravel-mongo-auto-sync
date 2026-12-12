@@ -3,6 +3,11 @@
 All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- Experimental, opt-in proof of concept: `mongo-sync:watch` syncs the targets of writes made outside the package (raw driver, other services) from a MongoDB change stream on an allowlist of source models (`change_streams.models` or `--model`). Replica set or sharded cluster only (fails fast on a standalone server); the resume token is stored after each event's sync (at-least-once, idempotent replays); moves and deletes need pre-images (`changeStreamPreAndPostImages`); invalidate, drop / rename, a lost resume token or a missing pre-image exit with code 2 and ask for `mongo-sync:analyse --fix` and `--reset`. See [docs/4.x/change-streams.md](docs/4.x/change-streams.md).
+
 ## [4.1.0] - Unreleased
 
 Closes the gaps found in the review of 4.0. See [UPGRADE-4.1.md](UPGRADE-4.1.md) for the migration notes.

@@ -23,10 +23,11 @@ The site https://docs.offlineagency.com/laravel-mongo-auto-sync/ documents **3.x
 | Disabling target sync for one operation (`sync_targets`, `withoutTargetSync()`, `destroyWithSync(false)`) | [README](../../README.md#disabling-target-sync-for-one-operation) |
 | Referenced relationships (`HasOne` / `HasMany`): ownership, revisions, client ids, transactions | [referenced-relationships.md](../referenced-relationships.md) |
 | Connections and tenant databases (`SyncContext`, `context_resolver`) | [tenancy.md](../tenancy.md) |
+| External writes through a change stream, `mongo-sync:watch` (experimental, opt-in, replica set) | [change-streams.md](change-streams.md) |
 
 ## Console commands
 
-`mongo-sync:check-config`, `mongo-sync:analyse [--fix]`, `mongo-sync:sync-collection {model}`, `mongo-sync:benchmark {model} {count} [--force]`, `drop:collection {collection_name} [--force]`, `model-doc:generate`: [README: Console Commands](../../README.md#console-commands). Benchmark notes: [BENCHMARK.md](../../BENCHMARK.md).
+`mongo-sync:check-config`, `mongo-sync:analyse [--fix]`, `mongo-sync:sync-collection {model}`, `mongo-sync:benchmark {model} {count} [--force]`, `drop:collection {collection_name} [--force]`, `model-doc:generate`: [README: Console Commands](../../README.md#console-commands). Benchmark notes: [BENCHMARK.md](../../BENCHMARK.md). Experimental: `mongo-sync:watch [--model=*] [--name=] [--max-events=] [--timeout=] [--reset]`, see [change-streams.md](change-streams.md).
 
 ## Limits, compatibility and status
 

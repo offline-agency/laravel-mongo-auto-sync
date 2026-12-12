@@ -2,6 +2,8 @@
 
 Status: **DESIGN_DELIVERED_PENDING_APPROVAL**. Writes outside the package (raw queries, other services, `mongosh`) remain **unsupported** by the shipped core until this is implemented and approved.
 
+An experimental proof of concept of this design is available as `mongo-sync:watch` (opt-in, not covered by SemVer): see [docs/4.x/change-streams.md](../4.x/change-streams.md) for what it covers and what it does not (it reloads the source instead of relying on F03 revisions, uses pre-images for deletes, and has no initial snapshot step).
+
 ## 1. Scope
 
 Observe committed writes on registered source collections and turn them into the same target-sync work the package performs for its own writes. Not: a delivery guarantee for intents never committed (F09), exactly-once processing, a requirement for basic users.

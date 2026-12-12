@@ -20,4 +20,10 @@ return [
     'missing_relationships' => env('MONGO_AUTO_SYNC_MISSING_RELATIONSHIPS', 'throw'),
     // null, or a class implementing OfflineAgency\MongoAutoSync\Context\SyncContextResolver for tenant databases
     'context_resolver' => null,
+    // experimental: mongo-sync:watch (docs/4.x/change-streams.md). models = the allowlist of source models whose
+    // collections are watched; state_collection = where the resume tokens are stored
+    'change_streams' => [
+        'models' => [],
+        'state_collection' => 'mongo_sync_stream_state',
+    ],
 ];
