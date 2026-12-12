@@ -40,7 +40,9 @@ use OfflineAgency\MongoAutoSync\Http\Models\MDModel;
  *
  * A collection that laravel-mongodb sees as encrypted (Queryable Encryption: Connection::isAutoEncryptionEnabled())
  * is written as laravel-mongodb writes it: one updateOne per target, without update pipelines (an EmbedsMany copy
- * is replaced by a $pull then a $push, as before 4.1; not atomic against a concurrent writer of the same source).
+ * is replaced in place with an array filter, or pushed when the list does not hold it; not atomic against a
+ * concurrent writer of the same source). Copies of the same source that are already duplicated in the list are each
+ * replaced in place, not merged: only the pipeline path drops the duplicates.
  *
  * @internal
  */
@@ -163,13 +165,19 @@ final class TargetWriter
             $refIds = SyncHelper::idVariants($mini['ref_id'] ?? null);
             if ($encrypted) {
                 // no update pipeline, one document per update. The scope is checked by the first step only, on the
-                // list as it is stored: a null list becomes an empty one, any other loses the copies of the source.
-                // Its own first step may take the target out of a scope that reads the list (whereNull('sources')),
-                // so once the target matched, the new copy is pushed by its exact _id (unless a concurrent writer of
-                // the source added it); a target that matched nothing is left alone
+                // list as it is stored: a null list becomes an empty one, any other gets the copies of the source
+                // replaced where they are (an array filter: the position the user gave the copy is kept). Its own
+                // first step may take the target out of a scope that reads the list (whereNull('sources')), so once
+                // the target matched, a copy the list does not hold is pushed by its exact _id (unless a concurrent
+                // writer of the source added it); a target that matched nothing is left alone
                 $emptied = self::matched($collection->updateOne(['$and' => [$filter, [$method => null]]], ['$set' => [$method => []]], $options));
-                $pulled = self::matched($collection->updateOne(['$and' => [$filter, [$method => ['$ne' => null]]]], ['$pull' => [$method => ['ref_id' => ['$in' => SyncHelper::exactValues($refIds)]]]], $options));
-                $matched = $emptied === null || $pulled === null ? null : min(1, $emptied + $pulled);
+                $exactRefIds = SyncHelper::exactValues($refIds);
+                $replaced = self::matched($collection->getWriteConcern()->getW() !== 0
+                    ? $collection->updateOne(['$and' => [$filter, [$method => ['$ne' => null]]]], ['$set' => [$method.'.$[copy]' => $copy]], $options + ['arrayFilters' => [['copy.ref_id' => ['$in' => $exactRefIds]]]])
+                    // array filters need an acknowledged write (w=0 reports no match anyway): the positional operator
+                    // replaces the first copy of the source
+                    : $collection->updateOne(['$and' => [$filter, [$method => ['$elemMatch' => ['ref_id' => ['$in' => $exactRefIds]]]]]], ['$set' => [$method.'.$' => $copy]], $options));
+                $matched = $emptied === null || $replaced === null ? null : min(1, $emptied + $replaced);
                 if ($matched !== 0) {
                     // unacknowledged (w=0): the match is unknown, the push keeps the scope as its filter
                     $target = $matched === null ? $filter : $exact;
