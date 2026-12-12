@@ -37,6 +37,10 @@ The bookkeeping fields `_sync_epoch` and `_sync_refs` are hidden from `toArray()
 - **Membership decided by both sides.** For a relationship synced in both directions, a stale writer of one side can still write the other side's list (each side is protected for its own source only).
 - **Nested targets** (level > 1) are not synced on the background path, as before.
 
+## Synchronous and background paths
+
+Both paths use the same conditional writes, and the synchronous path falls back to the job's code (`SyncTargetJob::syncStoredSource()`) whenever its own state is not the stored one, and for `destroyWithSync()`. One difference is kept by default: the synchronous path does not remove the source from an `EmbedsOne` target it stops referencing or when it is deleted (3.x behaviour), the job does. Set `clean_embeds_one_targets` to `true` to make the synchronous path remove it too; `tests/Concurrency/SyncQueueParityTest.php` checks that both paths then leave the same raw documents for create, update, move, `null`, delete, repeated delete and SoftDeletes.
+
 ## Compatibility
 
 - New fields: `_sync_revision` and `_sync_epoch` on sources, `_sync_refs` on targets. No migration: documents written by 4.1 have none, count as older than any revision and get them with their next write.
