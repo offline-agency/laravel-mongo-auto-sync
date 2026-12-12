@@ -2,6 +2,7 @@
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Queue\Events\JobFailed;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
@@ -43,7 +44,7 @@ function docsExampleNormalise(mixed $value, array $placeholders): mixed
     return match (true) {
         $value instanceof ObjectId => $placeholders[(string) $value] ?? (string) $value,
         $value instanceof Model => docsExampleNormalise($value->getAttributes(), $placeholders),
-        $value instanceof Illuminate\Support\Collection => docsExampleNormalise($value->all(), $placeholders),
+        $value instanceof Collection => docsExampleNormalise($value->all(), $placeholders),
         is_array($value) => array_map(fn (mixed $item): mixed => docsExampleNormalise($item, $placeholders), $value),
         is_string($value) => $placeholders[$value] ?? $value,
         default => $value,
