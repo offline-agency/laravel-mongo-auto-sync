@@ -12,6 +12,7 @@ use Illuminate\Support\Arr;
 use OfflineAgency\MongoAutoSync\Context\SyncContext;
 use OfflineAgency\MongoAutoSync\Exceptions\SyncContextException;
 use OfflineAgency\MongoAutoSync\Helpers\SyncHelper;
+use OfflineAgency\MongoAutoSync\Helpers\SyncLimits;
 use OfflineAgency\MongoAutoSync\Http\Models\MDModel;
 use OfflineAgency\MongoAutoSync\Observers\MongoAutoSyncObserver;
 use OfflineAgency\MongoAutoSync\Relationships\TargetWriter;
@@ -180,6 +181,7 @@ final class SyncTargetJob implements ShouldQueueAfterCommit
         // the targets as the synchronous path finds them (TargetWriter::find()): one read, then one update for the
         // removals and one for the upserts, each filtered by the stored _id of the selected targets
         $targetModel = SyncContext::targetModel($this->sourceClass, $sourceConnection, $modelTarget);
+        SyncLimits::assertJobWithinLimits($this, $source, $targetModel, $upsertIds); // opt-in limits, before any write
         $targets = TargetWriter::find($targetModel, [...$upsertIds, ...$removeIds]);
 
         // 1. removals first
