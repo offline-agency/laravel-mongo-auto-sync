@@ -41,6 +41,13 @@
         "mongodb/mongodb": "<2.4.2"
     },
     "license": "MIT",
+    "homepage": "https://github.com/offline-agency/laravel-mongo-auto-sync",
+    "support": {
+        "issues": "https://github.com/offline-agency/laravel-mongo-auto-sync/issues",
+        "source": "https://github.com/offline-agency/laravel-mongo-auto-sync",
+        "docs": "https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/README.md",
+        "security": "https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/security.md"
+    },
     "authors": [
         {
             "name": "Offline Agency",
