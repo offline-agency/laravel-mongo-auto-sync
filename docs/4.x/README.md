@@ -15,6 +15,19 @@ The external site https://docs.offlineagency.com/laravel-mongo-auto-sync/ docume
 | [Configuration](configuration.md) | Every key of `config/laravel-mongo-auto-sync.php` and its environment variable |
 | [Migrating from 3.x to 4.x](migration-3x-to-4x.md) | The upgrade path, with links to the detailed upgrade guides |
 
+## Guides by task
+
+Each of these pages contains an example that `tests/Docs/ExamplesTest.php` runs against MongoDB.
+
+| Page | What it answers |
+| --- | --- |
+| [Inverse embedded relationship synchronization](inverse-embedded-relationship-sync.md) | Which Eloquent changes keep inverse copies in sync: plain `save()` / `delete()` vs the `*WithSync()` methods, reciprocal declarations, mini models, the observer in background mode |
+| [Queue-backed denormalized document synchronization](queued-denormalized-sync.md) | Background sync end to end: configuration, worker, eventual consistency, retries, failure and ordering limits |
+| [Denormalized read models](denormalized-read-models.md) | References vs mutable projections vs immutable snapshots, with product / category / order and article / category examples |
+| [EmbedsOne and EmbedsMany propagation](embedsone-embedsmany-propagation.md) | What create, update, move and delete write on each inverse shape, in both modes, and the known `EmbedsOne` delete limitation |
+| [FAQ](faq.md) | Short answers to the common questions, with links |
+| [Alternatives](alternatives.md) | Hand-written observers, references and `$lookup`, change streams, event sourcing, SQL projections: when each is the better choice |
+
 ## Guides
 
 | Page | What it answers |
@@ -42,6 +55,7 @@ The external site https://docs.offlineagency.com/laravel-mongo-auto-sync/ docume
 | --- | --- |
 | [API reference](api-reference.md) | Public classes and methods, options, `$mongoRelation` and `$items` keys, config keys, events |
 | [Error handling](error-handling.md) | Every exception class and when it is thrown |
+| [Security and data integrity](security.md) | What the package validates, what it leaves to your application, safe operation of workers and console commands |
 | [Known limitations](known-limitations.md) | Consolidated known issues of 4.0 and 4.1 |
 | [Compatibility](compatibility.md) | Supported PHP, Laravel, laravel-mongodb, ext-mongodb and MongoDB versions |
 
@@ -61,7 +75,7 @@ Compatibility evidence:
 | --- | --- |
 | Project README and quickstart (executed by `tests/Console/ConsoleReadmeQuickstartTest.php`) | [README.md](../../README.md) |
 | Benchmark | [BENCHMARK.md](../../BENCHMARK.md) |
-| Security policy | [security.md](security.md) |
+| Security policy and vulnerability reporting | [security.md](security.md#reporting-a-vulnerability) |
 | Contributing | [CONTRIBUTING.md](../../CONTRIBUTING.md) |
 | Changelog | [CHANGELOG.md](../../CHANGELOG.md) |
 | Upgrade guides | [3.x to 4.0](../../UPGRADE-4.0.md), [4.0 to 4.1](../../UPGRADE-4.1.md) |
@@ -78,3 +92,12 @@ These documents are designs pending approval. They describe possible future beha
 - [Projection registry and services (F11)](../architecture/projection-services.md)
 - [External-write change-stream adapter (F22)](../architecture/change-stream-adapter.md)
 - [Geospatial utilities (proposal)](../proposals/geospatial-utilities.md)
+
+## Maintainer handoff
+
+Notes for the maintainers about work outside this repository (repository settings, the legacy documentation site, package directories). They are proposals: nothing in them has been applied or submitted.
+
+- [GitHub repository metadata and composer.json links](../handoff/github-metadata.md)
+- [Migration of the external 3.x documentation site](../handoff/external-docs-migration.md)
+- [Package directory refresh drafts](../handoff/directory-refresh-drafts.md)
+- [Discovery retest protocol](../handoff/discovery-retest-protocol.md)

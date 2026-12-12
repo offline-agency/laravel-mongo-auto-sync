@@ -54,6 +54,15 @@ $post->destroyWithSync()
 - [Installation](https://raw.githubusercontent.com/offline-agency/laravel-mongo-auto-sync/master/docs/4.x/installation.md): requirements and installation
 - [Configuration](https://raw.githubusercontent.com/offline-agency/laravel-mongo-auto-sync/master/docs/4.x/configuration.md): configuration keys and environment variables
 
+## Guides by task
+
+- [Inverse embedded relationship synchronization](https://raw.githubusercontent.com/offline-agency/laravel-mongo-auto-sync/master/docs/4.x/inverse-embedded-relationship-sync.md): which Eloquent changes keep inverse `EmbedsOne` / `EmbedsMany` copies in sync (plain `save()` vs `*WithSync()`), with a tested Client / Contract example
+- [Queue-backed denormalized document synchronization](https://raw.githubusercontent.com/offline-agency/laravel-mongo-auto-sync/master/docs/4.x/queued-denormalized-sync.md): background sync with a Laravel queue worker, eventual consistency, retries and limits, with a tested Brand / CatalogItem example
+- [Denormalized read models](https://raw.githubusercontent.com/offline-agency/laravel-mongo-auto-sync/master/docs/4.x/denormalized-read-models.md): references, mutable projections and immutable snapshots (product / category / order)
+- [EmbedsOne and EmbedsMany propagation](https://raw.githubusercontent.com/offline-agency/laravel-mongo-auto-sync/master/docs/4.x/embedsone-embedsmany-propagation.md): what create, update, move and delete write on each inverse shape, and the synchronous `EmbedsOne` delete limitation
+- [FAQ](https://raw.githubusercontent.com/offline-agency/laravel-mongo-auto-sync/master/docs/4.x/faq.md): short answers with links
+- [Alternatives](https://raw.githubusercontent.com/offline-agency/laravel-mongo-auto-sync/master/docs/4.x/alternatives.md): hand-written observers, `$lookup`, change streams, event sourcing and SQL projections compared
+
 ## Relationships and sync
 
 - [Embedded relationships](https://raw.githubusercontent.com/offline-agency/laravel-mongo-auto-sync/master/docs/4.x/embedded-relationships.md): `EmbedsOne` / `EmbedsMany`, mini models and request payloads
