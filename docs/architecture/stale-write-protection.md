@@ -1,3 +1,5 @@
+> **Design, not implemented:** this document describes possible future behaviour, not what any 4.x release does. Current documentation: [docs/4.x/README.md](../4.x/README.md).
+
 # F03 – Stale-write protection for projections (design, pending approval)
 
 Status: **IMPLEMENTED (Unreleased, 4.2)** with these differences from the design below: the entries live in one `_sync_refs` array per target (not inside the mini models, not a separate `_sync_removed` map); a source also stores an incarnation token `_sync_epoch` so a document re-inserted with the same `_id` is not refused by the deletion of the previous one; a removal or deletion is a state of the same entry (a tombstone); there is no pruning command; the Queryable Encryption path uses a compare-and-set claim. The guarantees and limits as implemented are in [docs/4.x/concurrency.md](../4.x/concurrency.md); this page is kept as the original design.

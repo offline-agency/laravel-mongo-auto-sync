@@ -1,6 +1,6 @@
 # Test matrix: verified PHP, Laravel and MongoDB combinations
 
-This file separates **current** evidence (the 4.0.0 release and the unreleased 4.1.0) from **HISTORICAL** evidence (October 2026 runs on older heads and older dependency floors). Historical rows are kept as a record: they do not describe the current constraints and must not be quoted as current support.
+This file separates **current** evidence (the 4.0.0 and 4.1.0 releases) from **HISTORICAL** evidence (October 2026 runs on older heads and older dependency floors). Historical rows are kept as a record: they do not describe the current constraints and must not be quoted as current support.
 
 ## 4.0.0 release (`6088a1d` / merge `3a1fac8`) – CI run 48683094629 (2026-12-11)
 
@@ -20,9 +20,9 @@ PHP 8.6 + Laravel 13 is excluded from the matrix (no Pest release supports PHP 8
 
 Locally on the same head (PHP 8.5.13 + Xdebug, ext-mongodb 2.5.2, Laravel 13.46.0, laravel-mongodb 5.13.1, single-node MongoDB replica set): 606 passed, 1 skipped (1975 assertions), lines 100.00 % (1774/1774), PHPStan max 0 errors, Pint clean.
 
-## 4.1.0 (unreleased, local runs)
+## 4.1.0 release (`917b8a1`, released 2026-12-12)
 
-Every result in this section comes from **local runs** on the developer's machine, not from CI. 4.1.0 is not committed or pushed yet; the CI matrix has not run on it.
+4.1.0 was released on 2026-12-12 from `master` at `917b8a101df0e6169be2f25c04f773fe52d0835d` (merge of PR #108). The CI run on that commit, [48969351508](https://github.com/offline-agency/laravel-mongo-auto-sync/actions/runs/48969351508), concluded `success` (read with `gh run list` on 2026-12-12; per-cell numbers not transcribed). The tables below were recorded before the release, mostly from **local runs** on the developer's machine; the CI run on PR #108 is recorded at the end of this section.
 
 Changes since 4.0.0, in four areas:
 - **sampling**: `getRandom()` / `getRandomRow()` sample on the server through the scoped query and return what `get()` returns (before/after query callbacks, custom builders) (`tests/SamplingTest.php`);

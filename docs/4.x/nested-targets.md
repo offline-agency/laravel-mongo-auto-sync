@@ -13,6 +13,7 @@ with a featured article) are never refreshed: they stay stale after an update an
 A relationship can now declare, besides `methodOnTarget`, the paths of the target where copies of the source are
 also kept:
 
+<!-- docs-check:skip-php -->
 ```php
 protected $mongoRelation = [
     'categories' => [
@@ -27,6 +28,7 @@ protected $mongoRelation = [
 ];
 ```
 
+<!-- docs-check:skip-php -->
 ```php
 // config/laravel-mongo-auto-sync.php
 'nested_targets' => [

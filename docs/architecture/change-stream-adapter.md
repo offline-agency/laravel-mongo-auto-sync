@@ -1,3 +1,5 @@
+> **Design, not implemented:** this document describes possible future behaviour, not what any 4.x release does. Current documentation: [docs/4.x/README.md](../4.x/README.md).
+
 # F22 – External-write change-stream adapter (design, pending approval)
 
 Status: **DESIGN_DELIVERED_PENDING_APPROVAL**. Writes outside the package (raw queries, other services, `mongosh`) remain **unsupported** by the shipped core until this is implemented and approved.

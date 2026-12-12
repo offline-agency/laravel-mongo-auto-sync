@@ -1,3 +1,5 @@
+> **Design, not implemented:** this document describes possible future behaviour, not what any 4.x release does. Current documentation: [docs/4.x/README.md](../4.x/README.md).
+
 # F10 – Recursive target synchronisation and cycle handling (design, pending approval)
 
 Status: **DESIGN_DELIVERED_PENDING_APPROVAL**. Current behaviour is unchanged: only single-hop sync (source → its direct targets), on both paths. Recursive propagation is not cascade deletion.

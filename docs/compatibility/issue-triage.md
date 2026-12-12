@@ -1,3 +1,5 @@
+> **Legacy / historical:** issue triage snapshot taken before the 4.0.0 release (2026-12-11); issue states have changed since. Current documentation: [docs/4.x/README.md](../4.x/README.md).
+
 # Issue triage (#42, #43, #44, #45, #46, #47, #55, #82)
 
 State on 2026-12-11, PR #40 head `6088a1d` (first triage 2026-10-10, updated 2026-12-10). All eight issues are still open on GitHub; their bodies are one or two lines (#55 and #82 have only a title) and have no comments.
