@@ -131,6 +131,18 @@ final class SyncTargetJob implements ShouldQueueAfterCommit
      */
     public static function dispatchFor(MDModel $source, string $method, array $relation, array $currentTargetIds, array $removedTargetIds): PendingDispatch
     {
+        return new PendingDispatch(self::make($source, $method, $relation, $currentTargetIds, $removedTargetIds));
+    }
+
+    /**
+     * The job dispatchFor() pushes, without pushing it (durable sync stores it in an outbox intent).
+     *
+     * @param  array<string, mixed>  $relation
+     * @param  list<int|string>  $currentTargetIds
+     * @param  list<int|string>  $removedTargetIds
+     */
+    public static function make(MDModel $source, string $method, array $relation, array $currentTargetIds, array $removedTargetIds): self
+    {
         $relation = array_intersect_key($relation, array_flip(self::RELATION_KEYS));
         $job = new self(
             $source::class,
@@ -155,7 +167,7 @@ final class SyncTargetJob implements ShouldQueueAfterCommit
             $job->onQueue($queue);
         }
 
-        return new PendingDispatch($job);
+        return $job;
     }
 
     /**

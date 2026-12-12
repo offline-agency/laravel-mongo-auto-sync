@@ -8,7 +8,7 @@ use Illuminate\Support\Arr;
 use OfflineAgency\MongoAutoSync\Eloquent\Model;
 use OfflineAgency\MongoAutoSync\Helpers\SyncHelper;
 use OfflineAgency\MongoAutoSync\Http\Models\MDModel;
-use OfflineAgency\MongoAutoSync\Jobs\SyncTargetJob;
+use OfflineAgency\MongoAutoSync\Outbox\DurableSync;
 use ReflectionClass;
 
 class SyncCollection extends Command
@@ -50,7 +50,7 @@ class SyncCollection extends Command
                         if (SyncHelper::hasTarget($relation)) {
                             $jobs++;
                             if (! $dryRun) {
-                                SyncTargetJob::dispatchFor($item, $method, $relation, SyncHelper::refIds(Arr::get($item->getAttributes(), $method)), []);
+                                DurableSync::dispatchFor($item, $method, $relation, SyncHelper::refIds(Arr::get($item->getAttributes(), $method)), [], 'repair');
                             }
                         }
                     }

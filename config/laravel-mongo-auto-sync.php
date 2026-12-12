@@ -23,6 +23,23 @@ return [
     'missing_relationships' => env('MONGO_AUTO_SYNC_MISSING_RELATIONSHIPS', 'throw'),
     // null, or a class implementing OfflineAgency\MongoAutoSync\Context\SyncContextResolver for tenant databases
     'context_resolver' => null,
+    // durable delivery of background sync (docs/4.x/durable-sync.md): false (default, jobs are pushed to the queue),
+    // 'outbox' (strict: the source write and its outbox intent are committed in one MongoDB transaction; a
+    // standalone server is refused with DurableSyncException) or 'outbox_best_effort' (as 'outbox' on a replica
+    // set; on a standalone server the intent is written right after the source, without atomicity).
+    // Requires use_background_sync; intents are applied by `php artisan mongo-sync:outbox`.
+    'durable_sync' => env('MONGO_AUTO_SYNC_DURABLE_SYNC', false),
+    'outbox' => [
+        'collection' => env('MONGO_AUTO_SYNC_OUTBOX_COLLECTION', 'mongo_sync_outbox'),
+        'max_attempts' => 5,
+        // retry delay after the n-th failed attempt: min(backoff_seconds * 2^(n-1), max_backoff_seconds)
+        'backoff_seconds' => 10,
+        'max_backoff_seconds' => 3600,
+        'lease_seconds' => 60,
+        // applied intents are deleted by the worker this many days after they were applied (dead letters are kept)
+        'retention_days' => 7,
+    ],
+
     // opt-in growth limits, checked before the first write they guard (SyncLimitExceededException, an
     // InvalidRequestException; a failed job on the background path). null = unlimited. See docs/4.x/operations.md
     'limits' => [
@@ -35,4 +52,5 @@ return [
         // estimated BSON size of a target once the copy is written (MongoDB's maximum is 16777216 bytes)
         'max_target_document_bytes' => null,
     ],
+
 ];

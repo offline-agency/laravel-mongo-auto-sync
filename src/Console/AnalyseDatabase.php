@@ -14,7 +14,7 @@ use OfflineAgency\MongoAutoSync\Console\Analyse\TargetReader;
 use OfflineAgency\MongoAutoSync\Helpers\IdBatch;
 use OfflineAgency\MongoAutoSync\Helpers\SyncHelper;
 use OfflineAgency\MongoAutoSync\Http\Models\MDModel;
-use OfflineAgency\MongoAutoSync\Jobs\SyncTargetJob;
+use OfflineAgency\MongoAutoSync\Outbox\DurableSync;
 use ReflectionClass;
 use Throwable;
 
@@ -821,7 +821,7 @@ class AnalyseDatabase extends Command
         }
 
         try {
-            SyncTargetJob::dispatchFor($source, $method, $relation, $upsert, $remove);
+            DurableSync::dispatchFor($source, $method, $relation, $upsert, $remove, 'repair');
             $this->dispatched++;
             $this->planned++;
             $this->repairs[] = $entry + ['dispatched' => true];
