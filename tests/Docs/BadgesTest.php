@@ -91,7 +91,7 @@ test('README badges are HTTPS, allow-listed, about this repository and make no s
 
     expect($badges)->not->toBeEmpty()
         ->and($errors)->toBe([]);
-})->skip('pending docs rewrite: the README build badge (README.md:4) has no ?branch=master');
+});
 
 test('the badge rules', function (string $url, array $problems) {
     expect(docsBadgeProblems($url))->toBe($problems);

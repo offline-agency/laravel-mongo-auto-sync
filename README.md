@@ -42,7 +42,7 @@ The trade-off is deliberate: **writes do more work** (one source write plus the 
 
 | Package | PHP | Laravel | `mongodb/laravel-mongodb` | `ext-mongodb` |
 | --- | --- | --- | --- | --- |
-| 4.1 | 8.4, 8.5, 8.6 | 12.77+ / 13.46+ | 5.12.2+ | 2.5.10+ |
+| 4.1 | ^8.4 (tested: 8.4, 8.5, 8.6) | ^12.77 \| ^13.46 | ^5.12.2 | ^2.5.10 |
 | 4.0 | 8.4, 8.5, 8.6 | 12.69+ / 13.30+ | 5.12.2+ | 2.4+ |
 | 2.x / 3.x (legacy) | 7.4+ | 5.x - 8.x | `jenssegers/mongodb` | |
 

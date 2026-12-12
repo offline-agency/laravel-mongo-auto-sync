@@ -4,7 +4,7 @@
 
 | Requirement | 4.1 | 4.0.0 |
 | --- | --- | --- |
-| PHP | 8.4, 8.5, 8.6 (8.6 with Laravel 12 only) | same |
+| PHP | ^8.4 (tested: 8.4, 8.5, 8.6; 8.6 with Laravel 12 only) | same |
 | `laravel/framework` | ^12.77 \| ^13.46 | ^12.69 \| ^13.30 |
 | `mongodb/laravel-mongodb` | ^5.12.2 | ^5.12.2 |
 | `ext-mongodb` | ^2.5.10 | ^2.4 |

@@ -6,8 +6,8 @@ Sources: `composer.json` (constraints), `.github/workflows/build-ci.yml` (what C
 
 | Package | PHP | Laravel | Driver | Status |
 | --- | --- | --- | --- | --- |
-| 4.1 | 8.4, 8.5, 8.6 | ^12.77 \| ^13.46 | `mongodb/laravel-mongodb` ^5.12.2, `ext-mongodb` ^2.5.10 | current |
-| 4.0 | 8.4, 8.5, 8.6 | ^12.69 \| ^13.30 | `mongodb/laravel-mongodb` ^5.12.2, `ext-mongodb` ^2.4 | superseded by 4.1 |
+| 4.1 | ^8.4 (tested: 8.4, 8.5, 8.6) | ^12.77 \| ^13.46 | `mongodb/laravel-mongodb` ^5.12.2, `ext-mongodb` ^2.5.10 | current |
+| 4.0 | ^8.4 (tested: 8.4, 8.5, 8.6) | ^12.69 \| ^13.30 | `mongodb/laravel-mongodb` ^5.12.2, `ext-mongodb` ^2.4 | superseded by 4.1 |
 | 2.x / 3.x | >= 7.4 | 5.x - 8.x | `jenssegers/mongodb` | legacy, documented at https://docs.offlineagency.com/laravel-mongo-auto-sync/ (3.x only) |
 
 `mongodb/mongodb` < 2.4.2 is a declared conflict in every 4.x release. Each 4.1 floor is the first release without a published security advisory (checked on 2026-12-11): see [UPGRADE-4.1.md](../../UPGRADE-4.1.md#1-requirements).

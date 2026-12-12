@@ -63,7 +63,7 @@ function docsMissingConstraints(string $file): array
 
 test('the README states the constraints of composer.json', function () {
     expect(docsMissingConstraints('README.md'))->toBe([]);
-})->skip('pending docs rewrite: README.md does not write the php constraint ^8.4');
+});
 
 test('the 4.x installation and compatibility guides state the constraints of composer.json', function (string $file) {
     if (! is_file(Markdown::root().'/'.$file)) {
