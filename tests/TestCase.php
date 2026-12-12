@@ -7,6 +7,7 @@ use Mockery\Adapter\Phpunit\MockeryPHPUnitIntegration;
 use MongoDB\Laravel\MongoDBServiceProvider;
 use OfflineAgency\MongoAutoSync\Helpers\IdBatch;
 use OfflineAgency\MongoAutoSync\MongoAutoSyncServiceProvider;
+use OfflineAgency\MongoAutoSync\Outbox\DurableSync;
 use OfflineAgency\MongoAutoSync\Relationships\TargetWriter;
 use Orchestra\Testbench\TestCase as BaseTestCase;
 use Tests\Models\AnaPfxSource;
@@ -46,6 +47,7 @@ abstract class TestCase extends BaseTestCase
         SmpCounted::$applied = 0;
         SmpCounted::$shape = null;
         SmpItem::$tenant = null;
+        DurableSync::$transactionSupport = null;
     }
 
     protected function getPackageProviders($app)

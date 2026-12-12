@@ -8,6 +8,7 @@ use OfflineAgency\MongoAutoSync\Console\BenchmarkCommand;
 use OfflineAgency\MongoAutoSync\Console\CheckModelConfig;
 use OfflineAgency\MongoAutoSync\Console\DropCollection;
 use OfflineAgency\MongoAutoSync\Console\GenerateModelDocumentation;
+use OfflineAgency\MongoAutoSync\Console\OutboxCommand;
 use OfflineAgency\MongoAutoSync\Console\SyncCollection;
 
 /**
@@ -32,6 +33,7 @@ class MongoAutoSyncServiceProvider extends BaseServiceProvider
         $this->app->bind('command.mongo-sync:check-config', CheckModelConfig::class);
         $this->app->bind('command.mongo-sync:sync-collection', SyncCollection::class);
         $this->app->bind('command.mongo-sync:benchmark', BenchmarkCommand::class);
+        $this->app->bind('command.mongo-sync:outbox', OutboxCommand::class);
 
         $this->commands([
             'command.model-doc:generate',
@@ -40,6 +42,7 @@ class MongoAutoSyncServiceProvider extends BaseServiceProvider
             'command.mongo-sync:check-config',
             'command.mongo-sync:sync-collection',
             'command.mongo-sync:benchmark',
+            'command.mongo-sync:outbox',
         ]);
     }
 
