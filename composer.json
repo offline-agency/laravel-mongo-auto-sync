@@ -74,7 +74,8 @@
         "lint:check": "vendor/bin/pint --test",
         "stan": "vendor/bin/phpstan analyse",
         "docs:check": "vendor/bin/pest tests/Docs tests/Console/ConsoleDocsLinksTest.php",
-        "docs:llms": "@php bin/build-llms.php"
+        "docs:llms": "@php bin/build-llms.php",
+        "docs:benchmark": "@php bin/build-benchmark-summary.php"
     },
     "config": {
         "preferred-install": "dist",
