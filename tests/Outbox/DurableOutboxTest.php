@@ -81,7 +81,7 @@ test('a queue outage cannot lose the sync: the intent is stored with the source 
             'source_id' => $subItem->id,
             'method' => 'navigation',
             'operation' => 'save',
-            'revision' => null,
+            'revision' => 1, // the _sync_revision of the inserted source (stale-write protection)
             'current_ids' => [$navigation],
             'removed_ids' => [],
             'status' => 'pending',

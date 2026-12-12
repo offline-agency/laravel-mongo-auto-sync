@@ -85,7 +85,7 @@ final class ReferencedWritePlanner
 
             foreach (array_keys($attributes) as $field) {
                 if (! in_array($field, $writable, true)) {
-                    throw new InvalidRequestException("Field '{$field}' is not writable in relationship '{$method}'.");
+                    throw new InvalidRequestException('Field '.self::quotedKey($field)." is not writable in relationship '{$method}'.");
                 }
             }
 
@@ -522,5 +522,21 @@ final class ReferencedWritePlanner
         }
 
         return $ids[0] ?? null;
+    }
+
+    /**
+     * A key of the client's payload, safe to put in an exception message (logs, error pages): a plain field name
+     * ([A-Za-z0-9_.-], up to 64 characters) between single quotes, as before; any other key as a JSON string of its
+     * first 64 characters (control characters, quotes and non-ASCII characters escaped, so it cannot forge a log line),
+     * followed by "..." when it is longer.
+     */
+    private static function quotedKey(string $key): string
+    {
+        if (preg_match('/\A[A-Za-z0-9_.\-]{1,64}\z/', $key) === 1) {
+            return "'{$key}'";
+        }
+        $excerpt = mb_substr($key, 0, 64);
+
+        return (string) json_encode($excerpt, JSON_INVALID_UTF8_SUBSTITUTE).($excerpt === $key ? '' : '...');
     }
 }

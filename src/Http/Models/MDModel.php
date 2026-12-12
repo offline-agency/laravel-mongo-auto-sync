@@ -25,6 +25,20 @@ class MDModel extends Eloquent
      */
     public const SYNC_REVISION = '_sync_revision';
 
+    /**
+     * Incarnation of a source document: a random token set when the document is inserted, never changed. Copies on
+     * targets remember the incarnation that wrote them, so a document deleted and inserted again with the same _id
+     * is not mistaken for the deleted one (see docs/4.x/concurrency.md). Compared for equality only.
+     */
+    public const SYNC_EPOCH = '_sync_epoch';
+
+    /**
+     * Field of a target document with the revision of each copy written on it by target sync (one entry per
+     * relation and source: m = method on the target, id = ref_id, r = source revision, e = source incarnation,
+     * s = 1 present / 0 removed / -1 source deleted). See docs/4.x/concurrency.md.
+     */
+    public const SYNC_REFS = '_sync_refs';
+
     protected $connection = 'mongodb';
 
     /**
@@ -93,6 +107,17 @@ class MDModel extends Eloquent
 
             throw $e;
         }
+    }
+
+    /**
+     * The hidden attributes, with the bookkeeping of target sync (SYNC_EPOCH, SYNC_REFS): never part of toArray() /
+     * toJson(). SYNC_REVISION stays visible (clients send it back to update referenced children).
+     *
+     * @return array<int, string>
+     */
+    public function getHidden()
+    {
+        return array_values(array_unique([...parent::getHidden(), self::SYNC_EPOCH, self::SYNC_REFS]));
     }
 
     /**

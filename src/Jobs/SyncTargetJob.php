@@ -10,10 +10,12 @@ use Illuminate\Http\Request;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Support\Arr;
 use OfflineAgency\MongoAutoSync\Context\SyncContext;
+use OfflineAgency\MongoAutoSync\Exceptions\MongoAutoSyncException;
 use OfflineAgency\MongoAutoSync\Exceptions\SyncContextException;
 use OfflineAgency\MongoAutoSync\Helpers\SyncHelper;
 use OfflineAgency\MongoAutoSync\Http\Models\MDModel;
 use OfflineAgency\MongoAutoSync\Observers\MongoAutoSyncObserver;
+use OfflineAgency\MongoAutoSync\Relationships\SyncStamp;
 use OfflineAgency\MongoAutoSync\Relationships\TargetWriter;
 
 /**
@@ -23,9 +25,13 @@ use OfflineAgency\MongoAutoSync\Relationships\TargetWriter;
  * reflects the latest stored state and can run more than once with the same result. Besides the ids it carries the
  * keys of the relation configuration it reads (modelTarget, methodOnTarget, modelOnTarget, typeOnTarget), the
  * database context, and the application data that builds the mini model: the target_additional_data values given
- * for the items of the relation's modelOnTarget (nothing else of the request). Two jobs of the same source running
- * at the same time can still leave the older mini model on a target, and the target_additional_data a job carries
- * is the one of its own request (see "Known issues" in CHANGELOG.md).
+ * for the items of the relation's modelOnTarget (nothing else of the request). The target_additional_data a job
+ * carries is the one of its own request (see "Known issues" in CHANGELOG.md).
+ *
+ * Stale writes: the job writes the copies of the state it read, stamped with the revision of that state
+ * (MDModel::SYNC_REVISION) and the incarnation of the source (MDModel::SYNC_EPOCH); a target that already holds the
+ * copy, or the tombstone of a removal, of a newer state keeps it (TargetWriter, docs/4.x/concurrency.md). Reordered,
+ * duplicate, retried and delayed jobs therefore converge on the latest state of the source.
  *
  * Dispatched inside a database transaction, the job is queued when the transaction commits and dropped when it
  * rolls back (ShouldQueueAfterCommit). laravel-mongodb does not report a transaction() whose callback failed to
@@ -38,10 +44,21 @@ final class SyncTargetJob implements ShouldQueueAfterCommit
     use Dispatchable, InteractsWithQueue, Queueable;
 
     /**
-     * Payload version: 2 carries the database context. Jobs queued by the 4.0 pre-releases unserialize with the
-     * default 1 (no context).
+     * Payload version: 2 carries the database context, 3 the incarnation of the source. Jobs queued by the 4.0
+     * pre-releases unserialize with the default 1 (no context), jobs queued by 4.0 / 4.1 with 2 (no incarnation).
      */
     public int $payloadVersion = 1;
+
+    /**
+     * MDModel::SYNC_EPOCH of the source when the job was dispatched (null: a source written before 4.2, or a job
+     * queued by 4.1): the incarnation a deletion is recorded for when the job no longer finds the source.
+     */
+    public ?string $sourceEpoch = null;
+
+    /**
+     * Attempts to read a consistent state of a source that changes between the reads (see readSource()).
+     */
+    private const READ_ATTEMPTS = 5;
 
     /**
      * SyncContext::toArray() of the source when the job was dispatched; null = the models' own connections.
@@ -69,9 +86,11 @@ final class SyncTargetJob implements ShouldQueueAfterCommit
         public readonly array $requestData = [],
         public readonly array $targetAdditionalData = [],
         ?SyncContext $context = null,
+        ?string $sourceEpoch = null,
     ) {
-        $this->payloadVersion = 2;
+        $this->payloadVersion = 3;
         $this->context = $context?->toArray();
+        $this->sourceEpoch = $sourceEpoch;
     }
 
     /**
@@ -134,6 +153,7 @@ final class SyncTargetJob implements ShouldQueueAfterCommit
             [], // the mini model is rebuilt from the stored source: no request input (and no secrets) in the payload
             self::miniModelData($source->getTargetAdditionalData(), SyncHelper::toString($relation['modelOnTarget'] ?? null)),
             SyncContext::capture($source),
+            SyncStamp::epochOf($source->getAttributes()[MDModel::SYNC_EPOCH] ?? null),
         );
 
         $connection = config('laravel-mongo-auto-sync.queue_connection');
@@ -164,26 +184,49 @@ final class SyncTargetJob implements ShouldQueueAfterCommit
 
     private function sync(?SyncContext $context): void
     {
+        $sourceConnection = $context === null ? SyncContext::connectionName(new $this->sourceClass) : $context->connection;
+
+        self::syncStoredSource($this->sourceClass, $this->sourceId, $this->sourceEpoch, $this->method, $this->relation, $this->currentTargetIds, $this->removedTargetIds, $this->requestData, $this->targetAdditionalData, $sourceConnection);
+    }
+
+    /**
+     * Write on the targets of one relation the copies of the stored state of a source: the background job, and the
+     * synchronous path when another write of the source came between its save and its target writes, or after a
+     * destroyWithSync(). The source is read once (readSource()); the targets it still references among
+     * $currentTargetIds get its mini model, the others of $currentTargetIds and $removedTargetIds lose it, each write
+     * stamped with the revision of the state read (TargetWriter, SyncStamp). $cleansEmbedsOne false: an EmbedsOne
+     * target is never cleaned (the synchronous path without the clean_embeds_one_targets option).
+     *
+     * @internal
+     *
+     * @param  class-string<MDModel>  $sourceClass
+     * @param  array<string, mixed>  $relation  modelTarget, methodOnTarget, modelOnTarget, typeOnTarget
+     * @param  list<int|string>  $currentTargetIds
+     * @param  list<int|string>  $removedTargetIds
+     * @param  array<string, mixed>  $requestData
+     * @param  array<string, mixed>  $targetAdditionalData
+     *
+     * @throws MongoAutoSyncException
+     */
+    public static function syncStoredSource(string $sourceClass, int|string $sourceId, ?string $sourceEpoch, string $method, array $relation, array $currentTargetIds, array $removedTargetIds, array $requestData, array $targetAdditionalData, string $sourceConnection, bool $cleansEmbedsOne = true): void
+    {
         /** @var class-string<MDModel> $modelTarget */
-        $modelTarget = $this->relation['modelTarget'];
-        $methodOnTarget = SyncHelper::toString($this->relation['methodOnTarget']);
-        $modelOnTarget = SyncHelper::toString($this->relation['modelOnTarget']);
-        $typeOnTarget = Arr::get($this->relation, 'typeOnTarget', 'EmbedsMany');
+        $modelTarget = $relation['modelTarget'];
+        $methodOnTarget = SyncHelper::toString($relation['methodOnTarget']);
+        $modelOnTarget = SyncHelper::toString($relation['modelOnTarget']);
+        $typeOnTarget = Arr::get($relation, 'typeOnTarget', 'EmbedsMany');
         $is_EO_target = SyncHelper::is_EO($typeOnTarget);
         $is_EM_target = SyncHelper::is_EM($typeOnTarget);
 
-        $sourceConnection = $context === null ? SyncContext::connectionName(new $this->sourceClass) : $context->connection;
-
-        // the source by its key with its type (find() would cast an integer key to the model's key type), compared
-        // exactly: a case-insensitive default collation of the source collection would also match "ALPHA" for "alpha"
-        // @phpstan-ignore argument.type (laravel-mongodb's whereRaw() accepts a filter array)
-        $source = (new $this->sourceClass)->setConnection($sourceConnection)->newQuery()->whereRaw(SyncHelper::exactIdFilter(SyncHelper::idVariants($this->sourceId)))->first();
-        $source = $source instanceof MDModel ? $source : null;
+        [$source, $stamp] = self::readSource($sourceClass, $sourceConnection, $sourceId, $sourceEpoch);
+        if ($stamp === null) {
+            return; // the source changed at every read: each of those writes syncs its own state
+        }
 
         // Trust the stored source over the payload: a stale job must not re-add a reference removed meanwhile.
-        $stillReferenced = $source === null ? [] : SyncHelper::refIds(Arr::get($source->getAttributes(), $this->method));
-        $upsertIds = SyncHelper::intersectIds($this->currentTargetIds, $stillReferenced);
-        $removeIds = SyncHelper::diffIds(SyncHelper::uniqueIds([...$this->currentTargetIds, ...$this->removedTargetIds]), $stillReferenced);
+        $stillReferenced = $source === null ? [] : SyncHelper::refIds(Arr::get($source->getAttributes(), $method));
+        $upsertIds = SyncHelper::intersectIds($currentTargetIds, $stillReferenced);
+        $removeIds = $is_EO_target && ! $cleansEmbedsOne ? [] : SyncHelper::diffIds(SyncHelper::uniqueIds([...$currentTargetIds, ...$removedTargetIds]), $stillReferenced);
 
         if ($upsertIds === [] && $removeIds === []) {
             return;
@@ -191,11 +234,12 @@ final class SyncTargetJob implements ShouldQueueAfterCommit
 
         // the targets as the synchronous path finds them (TargetWriter::find()): one read, then one update for the
         // removals and one for the upserts, each filtered by the stored _id of the selected targets
-        $targetModel = SyncContext::targetModel($this->sourceClass, $sourceConnection, $modelTarget);
+        $targetModel = SyncContext::targetModel($sourceClass, $sourceConnection, $modelTarget);
         $targets = TargetWriter::find($targetModel, [...$upsertIds, ...$removeIds]);
 
-        // 1. removals first
-        TargetWriter::remove($targetModel, self::pick($targets, $removeIds), $methodOnTarget, $this->sourceId, $is_EO_target, $is_EM_target);
+        // 1. removals first: a tombstone of the state read (a deletion when the source is gone)
+        $removal = $stamp->state === SyncStamp::PRESENT ? new SyncStamp($stamp->revision, $stamp->epoch, SyncStamp::REMOVED) : $stamp;
+        TargetWriter::remove($targetModel, self::pick($targets, $removeIds), $methodOnTarget, $sourceId, $is_EO_target, $is_EM_target, $removal);
 
         $upsertTargets = self::pick($targets, $upsertIds);
         if ($source === null || $upsertTargets === []) {
@@ -204,14 +248,55 @@ final class SyncTargetJob implements ShouldQueueAfterCommit
 
         // 2. upserts with the mini model built from the stored source, as the synchronous path does
         $request = new Request;
-        $request->merge($this->requestData);
+        $request->merge($requestData);
         $source->setRequest($request, []);
-        $source->setTargetAdditionalData($this->targetAdditionalData);
+        $source->setTargetAdditionalData($targetAdditionalData);
         $source->setMiniModels();
 
-        TargetWriter::upsert($targetModel, $upsertTargets, $methodOnTarget, $source->getEmbedModel($modelOnTarget)->getAttributes(), $is_EM_target);
+        TargetWriter::upsert($targetModel, $upsertTargets, $methodOnTarget, $source->getEmbedModel($modelOnTarget)->getAttributes(), $is_EM_target, $stamp);
 
         // TODO: nested sync (targets of level > 1) is not performed on the background path.
+    }
+
+    /**
+     * The stored source with the stamp of the state read, by its key with its type (find() would cast an integer key
+     * to the model's key type), compared exactly (a case-insensitive default collation of the source collection
+     * would also match "ALPHA" for "alpha"):
+     * - read through the model's query (global scopes, soft deletes): the source and the stamp of that state;
+     * - not there, but stored outside the scopes (soft deleted...): no source, and a removal at the revision of the
+     *   stored document, once a second read confirms that the document at that revision is outside the scopes;
+     * - not stored: no source, and a deletion of the incarnation $sourceEpoch;
+     * - a source that changes between the reads every time: [null, null] (nothing to write, every one of those
+     *   writes syncs its own state).
+     *
+     * @param  class-string<MDModel>  $sourceClass
+     * @return array{0: MDModel|null, 1: SyncStamp|null}
+     */
+    private static function readSource(string $sourceClass, string $sourceConnection, int|string $sourceId, ?string $sourceEpoch): array
+    {
+        $model = (new $sourceClass)->setConnection($sourceConnection);
+        $exact = SyncHelper::exactIdFilter(SyncHelper::idVariants($sourceId));
+
+        // @phpstan-ignore argument.type (laravel-mongodb's whereRaw() accepts a filter array)
+        $source = $model->newQuery()->whereRaw($exact)->first();
+        for ($attempt = 1; ! $source instanceof MDModel && $attempt <= self::READ_ATTEMPTS; $attempt++) {
+            // @phpstan-ignore argument.type
+            $stored = $model->newQueryWithoutScopes()->whereRaw($exact)->first();
+            if (! $stored instanceof MDModel) {
+                return [null, new SyncStamp(0, $sourceEpoch, SyncStamp::DELETED)];
+            }
+            $revision = $stored->getAttributes()[MDModel::SYNC_REVISION] ?? null;
+            $atRevision = $exact + [MDModel::SYNC_REVISION => is_int($revision) ? $revision : null];
+            // @phpstan-ignore argument.type
+            $source = $model->newQuery()->whereRaw($atRevision)->first();
+            // @phpstan-ignore argument.type
+            if (! $source instanceof MDModel && $model->newQueryWithoutScopes()->whereRaw($atRevision)->exists()) {
+                // the same revision, so the same state, before and after the scoped read: outside the scopes
+                return [null, SyncStamp::of($stored->getAttributes(), SyncStamp::REMOVED)];
+            }
+        }
+
+        return $source instanceof MDModel ? [$source, SyncStamp::of($source->getAttributes())] : [null, null];
     }
 
     /**
