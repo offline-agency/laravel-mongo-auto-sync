@@ -1,3 +1,5 @@
+> **Legacy / historical:** acceptance evidence for issue #46 recorded before the 4.0.0 release; it does not describe the current behaviour. Current documentation: [docs/4.x/README.md](../4.x/README.md).
+
 # Issue #46 – referenced relationships: acceptance evidence
 
 Issue: https://github.com/offline-agency/laravel-mongo-auto-sync/issues/46 ("Add Support for referenced relationships", body: support for MongoDB referenced relationships). State on 2026-10-11: OPEN, no comments. No closing keyword for #46 was found in the develop history or in the descriptions of #40 and #93.
