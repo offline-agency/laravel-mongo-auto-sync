@@ -19,12 +19,15 @@ Each `SyncTargetJob` records a `SyncContext` with logical identifiers only: the 
 When one connection name serves many tenant databases, implement `OfflineAgency\MongoAutoSync\Context\SyncContextResolver` and set its class name as `context_resolver` in `config/laravel-mongo-auto-sync.php`. The interface has two methods:
 
 ```php
-// the logical tenant id of the source, captured at dispatch; null when the source is not tenant scoped
-public function current(MDModel $source): ?string;
+interface SyncContextResolver
+{
+    // the logical tenant id of the source, captured at dispatch; null when the source is not tenant scoped
+    public function current(MDModel $source): ?string;
 
-// run $callback with $tenant active and restore the previous tenant afterwards, also on exceptions;
-// an unknown tenant must throw (SyncContextException), never fall back to another database
-public function run(string $tenant, callable $callback): mixed;
+    // run $callback with $tenant active and restore the previous tenant afterwards, also on exceptions;
+    // an unknown tenant must throw (SyncContextException), never fall back to another database
+    public function run(string $tenant, callable $callback): mixed;
+}
 ```
 
 A complete implementation is in [../tenancy.md](../tenancy.md#tenant-databases-selected-at-runtime) and `tests/Context/TestTenantResolver.php`.

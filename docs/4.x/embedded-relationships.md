@@ -25,9 +25,14 @@ class MiniTag extends DefaultMini
 Each relationship of `$mongoRelation` also needs a relation method with the same name, `embedsMany()` or `embedsOne()` of the mini model (the package's own relation classes, `src/Eloquent/EmbedsRelationships.php`):
 
 ```php
-public function tags()
+class Post extends MDModel
 {
-    return $this->embedsMany(MiniTag::class);
+    // ...
+
+    public function tags()
+    {
+        return $this->embedsMany(MiniTag::class);
+    }
 }
 ```
 
@@ -62,11 +67,17 @@ The full list of keys, referenced ones included, is in [api-reference.md](api-re
 An embedded copy without inverse, for example a "main tag" that only the post stores:
 
 ```php
-'main_tag' => [
-    'type' => 'EmbedsOne',
-    'model' => MiniTag::class,
-    'has-target' => false,
-],
+class Post extends MDModel
+{
+    protected $mongoRelation = [
+        // ...
+        'main_tag' => [
+            'type' => 'EmbedsOne',
+            'model' => MiniTag::class,
+            'has-target' => false,
+        ],
+    ];
+}
 ```
 
 ## The request payload

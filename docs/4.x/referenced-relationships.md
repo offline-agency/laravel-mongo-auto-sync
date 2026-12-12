@@ -5,20 +5,23 @@ Besides embedded copies, `storeWithSync()` / `updateWithSync()` can write **refe
 ## Declaration
 
 ```php
-protected $mongoRelation = [
-    'books' => [
-        'type' => 'HasMany',            // or 'HasOne'
-        'model' => Book::class,         // an MDModel keyed by _id
-        'has-target' => false,          // referenced children have no copy on a target
-        'foreignKey' => 'author_id',    // required
-        'onParentDelete' => 'retain',   // optional: 'retain' or 'delete'
-        'clientIds' => true,            // optional: new children may carry a client-chosen ObjectId
-    ],
-];
-
-public function books()
+class Author extends MDModel
 {
-    return $this->hasMany(Book::class, 'author_id');   // must match model and foreignKey (and localKey)
+    protected $mongoRelation = [
+        'books' => [
+            'type' => 'HasMany',            // or 'HasOne'
+            'model' => Book::class,         // an MDModel keyed by _id
+            'has-target' => false,          // referenced children have no copy on a target
+            'foreignKey' => 'author_id',    // required
+            'onParentDelete' => 'retain',   // optional: 'retain' or 'delete'
+            'clientIds' => true,            // optional: new children may carry a client-chosen ObjectId
+        ],
+    ];
+
+    public function books()
+    {
+        return $this->hasMany(Book::class, 'author_id');   // must match model and foreignKey (and localKey)
+    }
 }
 ```
 

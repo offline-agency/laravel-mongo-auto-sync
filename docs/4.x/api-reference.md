@@ -18,9 +18,14 @@ The public API of 4.x, derived from `src/` and `config/`. Everything here is in 
 
 ```php
 // src/Traits/MainMongoTrait.php (no native return types; documented as @return static / $this)
-public function storeWithSync(Request $request, array $additionalData = [], array $options = [], array $target_additional_data = [])
-public function updateWithSync(Request $request, array $additionalData = [], array $options = [], array $target_additional_data = [])
-public function destroyWithSync($syncTargets = true, array $options = [])
+trait MainMongoTrait
+{
+    public function storeWithSync(Request $request, array $additionalData = [], array $options = [], array $target_additional_data = []) { /* ... */ }
+
+    public function updateWithSync(Request $request, array $additionalData = [], array $options = [], array $target_additional_data = []) { /* ... */ }
+
+    public function destroyWithSync($syncTargets = true, array $options = []) { /* ... */ }
+}
 ```
 
 All three throw `Exceptions\MongoAutoSyncException` subclasses ([error-handling.md](error-handling.md)).
@@ -125,13 +130,16 @@ They are not in the model's observable events, so an observer method `storeWithS
 `Jobs\SyncTargetJob` (final, `ShouldQueueAfterCommit`):
 
 ```php
-public static function dispatchFor(MDModel $source, string $method, array $relation, array $currentTargetIds, array $removedTargetIds): PendingDispatch
+final class SyncTargetJob implements ShouldQueueAfterCommit
+{
+    public static function dispatchFor(MDModel $source, string $method, array $relation, array $currentTargetIds, array $removedTargetIds): PendingDispatch { /* ... */ }
 
-public function __construct(
-    string $sourceClass, int|string $sourceId, string $method, array $relation,
-    array $currentTargetIds, array $removedTargetIds = [], array $requestData = [],
-    array $targetAdditionalData = [], ?SyncContext $context = null,
-)
+    public function __construct(
+        string $sourceClass, int|string $sourceId, string $method, array $relation,
+        array $currentTargetIds, array $removedTargetIds = [], array $requestData = [],
+        array $targetAdditionalData = [], ?SyncContext $context = null,
+    ) { /* ... */ }
+}
 ```
 
 `dispatchFor()` applies `queue_connection` / `queue_name` and captures the `SyncContext`; prefer it to the constructor. Behaviour: [queue-workers.md](queue-workers.md).

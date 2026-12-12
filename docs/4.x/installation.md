@@ -28,13 +28,16 @@ The service provider `OfflineAgency\MongoAutoSync\MongoAutoSyncServiceProvider` 
 Package models (`MDModel` and its subclasses) use the connection named `mongodb` (`protected $connection = 'mongodb'` in `src/Http/Models/MDModel.php`). Declare it as laravel-mongodb documents it, in `config/database.php`:
 
 ```php
-'connections' => [
-    'mongodb' => [
-        'driver' => 'mongodb',
-        'dsn' => env('MONGODB_URI', 'mongodb://localhost:27017'),
-        'database' => env('MONGODB_DATABASE', 'laravel_app'),
+// config/database.php (excerpt)
+return [
+    'connections' => [
+        'mongodb' => [
+            'driver' => 'mongodb',
+            'dsn' => env('MONGODB_URI', 'mongodb://localhost:27017'),
+            'database' => env('MONGODB_DATABASE', 'laravel_app'),
+        ],
     ],
-],
+];
 ```
 
 A model can override `$connection` to use another MongoDB connection; target sync then runs on the source's connection ([multi-tenancy.md](multi-tenancy.md)).
