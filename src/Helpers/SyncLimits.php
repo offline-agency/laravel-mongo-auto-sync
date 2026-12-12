@@ -4,6 +4,7 @@ namespace OfflineAgency\MongoAutoSync\Helpers;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
+use LogicException;
 use MongoDB\BSON\Document;
 use MongoDB\BSON\ObjectId;
 use MongoDB\Laravel\Connection as MongoConnection;
@@ -109,9 +110,7 @@ final class SyncLimits
             return;
         }
         $connection = $targetModel->getConnection();
-        if (! $connection instanceof MongoConnection) {
-            return;
-        }
+        $connection = $connection instanceof MongoConnection ? $connection : throw new LogicException('Target sync requires a MongoDB connection.');
 
         // the copy as the target will hold it: a source not stored yet gets an ObjectId-sized ref_id
         $copy = $mini;

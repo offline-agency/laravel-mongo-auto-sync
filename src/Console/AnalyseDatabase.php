@@ -497,7 +497,7 @@ class AnalyseDatabase extends Command
             $finding = ['source_model' => $modelClass, 'relation' => $method, 'source_id' => $sourceKey, 'target_model' => $modelTarget];
 
             foreach ($refIds as $refId) {
-                $target = $reader->lookup($refId, $sourceKey);
+                $target = $reader->lookupWithCopies($refId, $sourceKey);
                 if ($target === null) {
                     $this->reportAnomaly("Target not found: {$modelTarget} ID {$refId} referenced by {$modelClass} ID {$sourceId}", ['type' => 'missing_target'] + $finding + ['target_id' => $refId]);
 
@@ -672,9 +672,6 @@ class AnalyseDatabase extends Command
      */
     private function scanOrphans(string $modelTarget, string $methodOnTarget, array $writers): void
     {
-        if ($writers === []) {
-            return;
-        }
         $this->say("Scanning {$modelTarget}::{$methodOnTarget} for orphan copies...");
 
         try {

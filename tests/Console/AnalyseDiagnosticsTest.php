@@ -320,3 +320,12 @@ it('exits 0 on a clean JSON scan', function () {
 
     expect($code)->toBe(0)->and($json['status'])->toBe('clean')->and($json['findings'])->toBe([]);
 });
+
+it('scans the targets for orphans in pages', function () {
+    $targets = diagTargets(101);
+    diagSource($targets);
+
+    [$code, $json] = diagJson(['--model' => [DIAG_SOURCE], '--deep' => true]);
+
+    expect($code)->toBe(0)->and($json['counts']['targets'])->toBe(202);
+});

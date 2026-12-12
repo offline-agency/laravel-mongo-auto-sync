@@ -2,7 +2,6 @@
 
 namespace OfflineAgency\MongoAutoSync\Console\Analyse;
 
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Arr;
 use MongoDB\BSON\ObjectId;
 use OfflineAgency\MongoAutoSync\Helpers\IdBatch;
@@ -100,13 +99,24 @@ final class TargetReader
 
     /**
      * The target of $refId as seen from the source $sourceKey: null when it does not exist, otherwise whether it
-     * embeds the source back, its first back reference (null when it embeds none), the identity of the
-     * document (the type and value of its stored _id; two references naming one document share it) and the copies
-     * of the source it holds, as read.
+     * embeds the source back, its first back reference (null when it embeds none) and the identity of the
+     * document (the type and value of its stored _id; two references naming one document share it).
+     *
+     * @return array{0: bool, 1: int|string|null, 2: string}|null
+     */
+    public function lookup(int|string $refId, int|string $sourceKey): ?array
+    {
+        $target = $this->lookupWithCopies($refId, $sourceKey);
+
+        return $target === null ? null : [$target[0], $target[1], $target[2]];
+    }
+
+    /**
+     * lookup() with the copies of the source the target holds, as read (mongo-sync:analyse --deep).
      *
      * @return array{0: bool, 1: int|string|null, 2: string, 3: list<array<array-key, mixed>>}|null
      */
-    public function lookup(int|string $refId, int|string $sourceKey): ?array
+    public function lookupWithCopies(int|string $refId, int|string $sourceKey): ?array
     {
         $matches = [];
         foreach (SyncHelper::idVariants($refId) as $variant) {
@@ -150,23 +160,19 @@ final class TargetReader
     }
 
     /**
-     * The copies an embedded value holds (an EmbedsOne document or an EmbedsMany list), by SyncHelper::idKey() of
+     * The copies an embedded value holds (an EmbedsOne document or an EmbedsMany list, as stored arrays), by SyncHelper::idKey() of
      * their ref_id (an ObjectId as its hexadecimal string, an integer as an integer).
      *
      * @return array<string, list<array<array-key, mixed>>>
      */
     public static function copiesBySource(mixed $value): array
     {
-        if ($value instanceof Model) {
-            $value = $value->getAttributes();
-        }
-        if (! is_iterable($value)) {
+        if (! is_array($value)) {
             return [];
         }
-        $items = is_array($value) && array_key_exists('ref_id', $value) ? [$value] : $value;
+        $items = array_key_exists('ref_id', $value) ? [$value] : $value;
         $copies = [];
         foreach ($items as $item) {
-            $item = $item instanceof Model ? $item->getAttributes() : $item;
             $refId = is_array($item) ? SyncHelper::refIds([$item]) : [];
             if (is_array($item) && $refId !== []) {
                 $copies[SyncHelper::idKey($refId[0])][] = $item;
