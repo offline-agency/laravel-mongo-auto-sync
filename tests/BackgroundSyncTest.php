@@ -1,7 +1,6 @@
 <?php
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use MongoDB\BSON\ObjectId;
@@ -147,7 +146,7 @@ test('works end to end on the mongodb queue driver', function () {
 
     expect(DB::table('jobs')->count())->toBeGreaterThan(0);
 
-    Artisan::call('queue:work', ['connection' => 'mongodb', '--stop-when-empty' => true]);
+    runQueueWorker();
 
     expect(subItemEntries($oldNavigation->id, $subItem->id))->toHaveCount(0);
     $entries = subItemEntries($newNavigation->id, $subItem->id);

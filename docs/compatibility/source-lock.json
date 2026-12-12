@@ -44,18 +44,33 @@
   },
   "extension": {
     "name": "ext-mongodb (PECL mongodb)",
-    "latest": {"version": "2.5.4", "released": "2026-10-08"},
-    "lowest_tested": "2.4.0",
+    "latest": {"version": "2.5.10", "released": "2026-12-02"},
+    "declared": "^2.5.10",
+    "reason": "re-checked on 2026-12-11: every 2.x release before 2.5.10 is affected by at least one published GHSA of mongodb/mongo-php-driver (latest GHSA-xxpm-9q2v-748w, patched in 2.5.10). Composer does not audit PHP extensions, so the floor is declared explicitly.",
+    "advisories": [
+      {"id": "GHSA-xxpm-9q2v-748w", "affected_2x": ">=2.2.0,<2.5.10", "published": "2026-12-03"},
+      {"id": "GHSA-x65x-vf3w-3f5j", "affected_2x": ">=2.2.0,<2.5.9", "published": "2026-11-25"},
+      {"id": "GHSA-x6pv-mcm6-fxc8", "affected_2x": ">=2.2.0,<2.5.8", "published": "2026-11-19"},
+      {"id": "GHSA-m5x2-prh6-wmcj", "affected_2x": ">=2.2.0,<2.5.5", "published": "2026-10-20"},
+      {"id": "GHSA-7x6v-xx33-q7wq", "affected_2x": ">=2.2.0,<2.5.4", "published": "2026-10-08"},
+      {"id": "GHSA-6x9j-rv94-gxc8", "affected_2x": ">=2.2.0,<2.5.4", "published": "2026-10-08"},
+      {"id": "GHSA-cmvj-vxvq-rh2c", "affected_2x": ">=2.2.0,<2.5.3", "published": "2026-09-24"},
+      {"id": "GHSA-j5wj-7mj9-v673", "affected_2x": ">=2.2.0,<2.5.1", "published": "2026-09-03"},
+      {"id": "GHSA-w7p3-jppc-hx6q", "affected_2x": ">=2.2.0,<2.4.1", "published": "2026-08-27"}
+    ],
+    "lowest_tested": "2.4.0 (historical, 2026-10-10; CI lowest-safe job moved to 2.5.10 after 6088a1d, not yet run)",
     "local": {"php84": "2.5.2", "php85": "2.5.2"},
-    "sources": ["https://pecl.php.net/rest/r/mongodb/allreleases.xml"]
+    "sources": ["https://pecl.php.net/rest/r/mongodb/allreleases.xml", "https://api.github.com/repos/mongodb/mongo-php-driver/security-advisories"]
   },
   "framework": {
     "package": "laravel/framework (illuminate/*)",
-    "declared": "^12.69|^13.30",
+    "declared": "^12.77|^13.46",
+    "declared_history": [{"constraint": "^12.69|^13.30", "until": "6088a1d"}],
     "upstream_requirement": "illuminate/database ^12.51|^13.0",
-    "reason": "laravel/framework < 12.69.0 and 13.0.0-13.29.x are affected by CVE-2026-102279 (PKSA-d5tc-s1qs-h781); Composer blocks them, so the declared floor is the lowest safe, tested release. The same floor for all illuminate components is a project policy.",
-    "latest_tested": {"12": "12.69.3", "13": "13.35.0"},
-    "lowest_tested": {"12": "12.69.0", "13": "13.30.0"},
+    "reason": "re-checked on 2026-12-11: laravel/framework < 12.77.0 and 13.0.0-13.45.x are affected by PKSA-t3j2-z489-s8s7 (whereRelation()/wherePivot()/whereNot() operator injection, 2026-12-09) and by the 2026-12-09 advisories PKSA-3hwq-8887-7jyg, PKSA-5dj2-fd25-jhbd, PKSA-wc5q-4dzj-9kcd, PKSA-xdzw-wz88-g4fr, PKSA-h3t8-9js4-fnmt (< 12.76.0 / < 13.46.0). The declared floor is the lowest release of each line without advisories. The same floor for all illuminate components is a project policy.",
+    "resolution_check_2026_12_11": "composer update --no-install (scratch copy, platform php 8.4/8.5/8.6, ext-mongodb 2.5.10) + composer audit --locked: exit 0 for Laravel 12/13 normal, --prefer-lowest (12.77.0 / 13.46.0, laravel-mongodb 5.12.2, mongodb/mongodb 2.4.2, Testbench 10.0.0 / 11.0.0) and reference (laravel-mongodb 5.12.2 + mongodb/mongodb 2.5.0); PHP 8.6 + Laravel 13 not installable (expected, excluded in CI)",
+    "latest_tested": {"12": "12.77.0", "13": "13.46.0"},
+    "lowest_tested": {"12": "12.77.0", "13": "13.46.0"},
     "sources": ["https://packagist.org/api/security-advisories/?packages[]=laravel/framework"]
   },
   "php": {"declared": "^8.4", "tested": ["8.4.25", "8.4.26", "8.5.10"], "note": "the upstream php ^8.2 does not prove support for PHP < 8.4 (issue #82)"},

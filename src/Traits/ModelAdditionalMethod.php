@@ -15,6 +15,7 @@ use OfflineAgency\MongoAutoSync\Exceptions\InvalidConfigurationException;
 use OfflineAgency\MongoAutoSync\Exceptions\InvalidRelationshipException;
 use OfflineAgency\MongoAutoSync\Exceptions\InvalidRequestException;
 use OfflineAgency\MongoAutoSync\Extensions\MongoCollection;
+use OfflineAgency\MongoAutoSync\Helpers\RandomSampler;
 use OfflineAgency\MongoAutoSync\Helpers\SyncHelper;
 use OfflineAgency\MongoAutoSync\Http\Models\MDModel;
 use stdClass;
@@ -73,17 +74,18 @@ trait ModelAdditionalMethod
     }
 
     /**
-     * @return mixed
+     * Random models picked on the server ($sample) among the documents the model's query returns (global scopes,
+     * soft deletes, projection, sort, skip, limit and options of its scopes, its connection, the open transaction),
+     * in the order of that query and with their default $with relations eager loaded.
      *
-     * @throws InvalidRequestException
+     * @return mixed a model when one row is requested, a collection of models otherwise
+     *
+     * @throws InvalidRequestException when the number is not positive or the query returns fewer documents
      */
     public function getRandomRow(int $numberOfRandomRow = 0)
     {
-        $totalRow = $this->count();
         if ($numberOfRandomRow <= 0) {
             throw new InvalidRequestException('Invalid # of random record requested');
-        } elseif ($numberOfRandomRow > $totalRow) {
-            throw new InvalidRequestException('You have requested a number of record bigger than the count collection record ( '.$totalRow.')');
         }
 
         $query = $this->newQuery();
@@ -91,14 +93,9 @@ trait ModelAdditionalMethod
             throw new LogicException('getRandomRow() requires the MongoAutoSync Eloquent builder');
         }
 
-        // The package builder already hydrates the aggregation cursor into a collection of models
-        $results = $query->raw(function ($collection) use ($numberOfRandomRow) {
-            return $collection->aggregate([
-                ['$sample' => ['size' => $numberOfRandomRow]],
-            ]);
-        });
-        if (! $results instanceof Collection) {
-            throw new LogicException('getRandomRow() expected the aggregation to return a collection of models');
+        $results = RandomSampler::sample($query, $numberOfRandomRow);
+        if ($results->count() < $numberOfRandomRow) {
+            throw new InvalidRequestException('You have requested a number of record bigger than the count collection record ( '.$results->count().')');
         }
 
         if ($numberOfRandomRow == 1) {

@@ -69,13 +69,17 @@ it('requires the package builder to pick random rows', function () {
     (new HlpPlainBuilderSample)->getRandomRow(1);
 })->throws(LogicException::class, 'getRandomRow() requires the MongoAutoSync Eloquent builder');
 
-test('getRandomRow throws when the builder does not return a collection of models', function () {
+test('getRandomRow does not depend on the raw() result of the Eloquent builder', function () {
+    // 4.0: the sample is read through the query (scopes, projection, eager loads), not through Eloquent raw()
     $sample = new HlpScalarRawSample;
     $sample->getConnection()->table('hlp_scalar_raw_samples')->truncate();
     $sample->getConnection()->table('hlp_scalar_raw_samples')->insert(['name' => 'one']);
 
-    $sample->getRandomRow(1);
-})->throws(LogicException::class, 'getRandomRow() expected the aggregation to return a collection of models');
+    $row = $sample->getRandomRow(1);
+
+    expect($row)->toBeInstanceOf(HlpScalarRawSample::class)
+        ->and($row->name)->toBe('one');
+});
 
 it('reads the stored value when no request has been set', function () {
     $model = new HlpSample;

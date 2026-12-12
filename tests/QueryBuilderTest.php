@@ -11,6 +11,13 @@ use MongoDB\Laravel\Query\Builder;
 use Tests\Models\Item;
 use Tests\Models\User;
 
+// Before each test too: other test files leave documents in users and items (MongoSyncTraitTest stores an Item, for
+// example), and these tests count or order the whole collection.
+beforeEach(function () {
+    DB::table('users')->truncate();
+    DB::table('items')->truncate();
+});
+
 afterEach(function () {
     DB::table('users')->truncate();
     DB::table('items')->truncate();

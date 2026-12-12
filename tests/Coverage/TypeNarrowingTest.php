@@ -114,9 +114,11 @@ function narrowingArticleRequest(string $categories): array
 }
 
 it('rejects a relationship payload that holds no documents before the source is stored', function (string $payload) {
+    $stored = Article::count();
+
     expect(fn () => (new Article)->storeWithSync(new Request(narrowingArticleRequest($payload))))
         ->toThrow(InvalidRequestException::class, "Invalid payload for relationship 'categories'")
-        ->and(Article::count())->toBe(0);
+        ->and(Article::count())->toBe($stored);
 })->with(['scalar' => ['5'], 'list of scalars' => ['["a"]']]);
 
 it('rejects a relationship payload that holds no documents before the source is updated', function () {

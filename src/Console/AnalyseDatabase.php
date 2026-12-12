@@ -5,6 +5,9 @@ namespace OfflineAgency\MongoAutoSync\Console;
 use Illuminate\Console\Command;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Str;
+use MongoDB\Laravel\Connection as MongoConnection;
+use OfflineAgency\MongoAutoSync\Console\Analyse\TargetReader;
+use OfflineAgency\MongoAutoSync\Helpers\IdBatch;
 use OfflineAgency\MongoAutoSync\Helpers\SyncHelper;
 use OfflineAgency\MongoAutoSync\Http\Models\MDModel;
 use OfflineAgency\MongoAutoSync\Jobs\SyncTargetJob;
@@ -16,9 +19,10 @@ use Throwable;
  * document that embeds the source back.
  *
  * Exit code 0 only when every supported check finished without anomalies or errors; 1 otherwise, also with
- * --fix (dispatching a repair job is not a new, clean scan). The scan reads documents one by one: it is not
- * a consistent snapshot, it does not compare the embedded values, it does not look for orphan copies on the
- * target side, and HasOne/HasMany relations with a target are reported as unsupported.
+ * --fix (dispatching a repair job is not a new, clean scan). The scan reads the sources with a cursor, in pages,
+ * and the targets of a page with batched queries (TargetReader): it is not a consistent snapshot, it does not
+ * compare the embedded values, it does not look for orphan copies on the target side, and HasOne/HasMany
+ * relations with a target are reported as unsupported.
  */
 class AnalyseDatabase extends Command
 {
@@ -26,17 +30,51 @@ class AnalyseDatabase extends Command
 
     protected $description = 'Analyse database for relationship inconsistencies';
 
+    /** Sources per page: the targets referenced by a page are read in batches. */
+    private const PAGE_SOURCES = 100;
+
+    /** References per page (a page is closed once it holds this many; one source is never split). */
+    private const PAGE_REFERENCES = 1000;
+
     private int $anomalies = 0;
 
     private int $errors = 0;
 
     private int $dispatched = 0;
 
+    /**
+     * EmbedsOne targets a repair was dispatched for in this run: by "target model|inverse field", then by the
+     * stored _id of the target, the source the repair embeds as "<source collection index>|<idKey of its key>".
+     * One entry per EmbedsOne target repaired (an EmbedsMany inverse is never claimed), kept until the end of the run.
+     *
+     * @var array<string, array<string, string>>
+     */
+    private array $claimed = [];
+
+    /**
+     * The source collections of this run, by "connection|database|physical collection": their index in
+     * $sourceClasses. Two model classes of one collection read the same documents: they share an index.
+     *
+     * @var array<string, int>
+     */
+    private array $sourceCollections = [];
+
+    /**
+     * The first model class analysed for each source collection, by index (named in conflict messages).
+     *
+     * @var list<string>
+     */
+    private array $sourceClasses = [];
+
     public function handle(): int
     {
         $this->anomalies = 0;
         $this->errors = 0;
         $this->dispatched = 0;
+        $this->claimed = [];
+        $this->sourceCollections = [];
+        $this->sourceClasses = [];
+        IdBatch::flushCollations();
 
         foreach ($this->discoverModels() as $modelClass) {
             $this->analyseModel($modelClass);
@@ -206,54 +244,133 @@ class AnalyseDatabase extends Command
      */
     private function analyseRelation(string $modelClass, string $method, array $relation, string $modelTarget, string $methodOnTarget): void
     {
-        $typeOnTarget = Arr::get($relation, 'typeOnTarget', 'EmbedsMany');
+        $reader = new TargetReader($modelTarget, $methodOnTarget);
+        if ($reader->fallbackReason !== null) {
+            $this->line(sprintf('Per-reference reads for %s: %s.', $modelTarget, $reader->fallbackReason));
+        }
+
+        // sources are analysed in pages: the targets of a page are read in batches (see TargetReader)
+        $page = [];
+        $pageReferences = 0;
         foreach ($modelClass::query()->cursor() as $source) {
+            $refIds = SyncHelper::refIds(Arr::get($source->getAttributes(), $method));
+            $page[] = [$source, $refIds];
+            $pageReferences += count($refIds);
+            if (count($page) >= self::PAGE_SOURCES || $pageReferences >= self::PAGE_REFERENCES) {
+                $this->analysePage($modelClass, $page, $reader, $method, $relation, $modelTarget, $methodOnTarget);
+                $page = [];
+                $pageReferences = 0;
+            }
+        }
+        $this->analysePage($modelClass, $page, $reader, $method, $relation, $modelTarget, $methodOnTarget);
+    }
+
+    /**
+     * @param  class-string<MDModel>  $modelClass
+     * @param  list<array{0: MDModel, 1: list<int|string>}>  $page  sources with their references, in scan order
+     * @param  array<string, mixed>  $relation
+     * @param  class-string<MDModel>  $modelTarget
+     */
+    private function analysePage(string $modelClass, array $page, TargetReader $reader, string $method, array $relation, string $modelTarget, string $methodOnTarget): void
+    {
+        $isEO = SyncHelper::is_EO(Arr::get($relation, 'typeOnTarget', 'EmbedsMany'));
+        $claimScope = $modelTarget.'|'.$methodOnTarget;
+        $reader->prefetch(array_merge(...array_column($page, 1)), array_map(fn (array $entry) => SyncHelper::storedKey($entry[0]), $page));
+        $collection = null;
+        foreach ($page as [$source, $refIds]) {
+            $collection ??= $this->sourceCollection($source, $modelClass);
             $sourceKey = SyncHelper::storedKey($source);
+            // the source among the claims: its collection and its key (sources of two collections may share an _id)
+            $claimant = $collection.'|'.SyncHelper::idKey($sourceKey);
             $sourceId = SyncHelper::toString($sourceKey);
             $repairTargets = [];
+            $repairKeys = [];
 
-            foreach (SyncHelper::refIds(Arr::get($source->getAttributes(), $method)) as $refId) {
-                // @phpstan-ignore argument.type (laravel-mongodb's whereRaw() accepts a filter array; the phpdoc is inherited from Illuminate)
-                $target = $modelTarget::query()->whereRaw(['_id' => ['$in' => SyncHelper::idVariants($refId)]])->first();
-                if (! $target instanceof MDModel) {
+            foreach ($refIds as $refId) {
+                $target = $reader->lookup($refId, $sourceKey);
+                if ($target === null) {
                     $this->reportAnomaly("Target not found: {$modelTarget} ID {$refId} referenced by {$modelClass} ID {$sourceId}");
 
                     continue;
                 }
 
-                $backReferences = SyncHelper::refIds(Arr::get($target->getAttributes(), $methodOnTarget));
-                // compared with the type of the key: the integer 123 and the string "123" are two sources
-                if (SyncHelper::intersectIds([$sourceKey], $backReferences) !== []) {
+                [$embedsSource, $firstBackReference, $targetKey] = $target;
+                if ($embedsSource) {
                     continue;
                 }
-                // an EmbedsOne inverse that holds another source: --fix would only move the conflict elsewhere
-                if (SyncHelper::is_EO($typeOnTarget) && $backReferences !== []) {
-                    $this->reportAnomaly("Conflict: {$modelClass} {$sourceId} links to {$modelTarget} {$refId}, which embeds {$modelClass} {$backReferences[0]} instead; not repaired.");
+                // an EmbedsOne inverse that holds another source, or that the repair dispatched for an earlier source
+                // of this run fills (whether its job already ran or is still queued): --fix would only move the
+                // conflict elsewhere, or two repairs would overwrite each other
+                $claimedBy = $isEO ? ($this->claimed[$claimScope][$targetKey] ?? null) : null;
+                // a model class that shares the collection of an earlier one analyses the same source again
+                $claimedBy = $claimedBy !== $claimant ? $claimedBy : null;
+                $holder = $isEO ? ($firstBackReference !== null ? $modelClass.' '.$firstBackReference : $this->claimantName($claimedBy)) : null;
+                if ($holder !== null) {
+                    $this->reportAnomaly("Conflict: {$modelClass} {$sourceId} links to {$modelTarget} {$refId}, which embeds {$holder} instead; not repaired.");
 
                     continue;
                 }
                 $this->reportAnomaly("Inconsistency: {$modelClass} {$sourceId} links to {$modelTarget} {$refId}, but target missing back reference.");
                 $repairTargets[] = $refId;
+                $repairKeys[] = $targetKey;
             }
 
-            if ($repairTargets !== [] && $this->option('fix')) {
-                $this->dispatchRepair($source, $method, $relation, $repairTargets);
+            if ($repairTargets !== [] && $this->option('fix') && $this->dispatchRepair($source, $method, $relation, $repairTargets)) {
+                // only an EmbedsOne inverse is claimed: an EmbedsMany one takes every source
+                if ($isEO) {
+                    $this->claimed[$claimScope] = ($this->claimed[$claimScope] ?? []) + array_fill_keys($repairKeys, $claimant);
+                }
             }
         }
+    }
+
+    /**
+     * The index of the physical collection of $source (connection, database, table prefix included).
+     */
+    private function sourceCollection(MDModel $source, string $modelClass): int
+    {
+        $connection = $source->getConnection();
+        $table = $source->getTable();
+        $collection = $connection instanceof MongoConnection ? $connection->getCollection($table)->getCollectionName() : $table;
+        $identity = $connection->getName().'|'.$connection->getDatabaseName().'|'.$collection;
+        if (! isset($this->sourceCollections[$identity])) {
+            $this->sourceCollections[$identity] = count($this->sourceClasses);
+            $this->sourceClasses[] = $modelClass;
+        }
+
+        return $this->sourceCollections[$identity];
+    }
+
+    /**
+     * "<model class> <key>" of a claim, or null without one.
+     */
+    private function claimantName(?string $claimant): ?string
+    {
+        if ($claimant === null) {
+            return null;
+        }
+        [$collection, $idKey] = explode('|', $claimant, 2);
+
+        // idKey(): "int:<n>" or "string:<value>"
+        return $this->sourceClasses[(int) $collection].' '.substr($idKey, strpos($idKey, ':') + 1);
     }
 
     /**
      * @param  array<string, mixed>  $relation
      * @param  list<int|string>  $repairTargets  existing targets missing the back reference: deleted targets are never recreated
      */
-    private function dispatchRepair(MDModel $source, string $method, array $relation, array $repairTargets): void
+    private function dispatchRepair(MDModel $source, string $method, array $relation, array $repairTargets): bool
     {
         try {
             SyncTargetJob::dispatchFor($source, $method, $relation, $repairTargets, []);
             $this->dispatched++;
             $this->line(sprintf('Repair job dispatched for %s %s (%s).', $source::class, SyncHelper::toString($source->getKey()), $method));
+
+            return true;
         } catch (Throwable $e) {
             $this->reportError(sprintf('Repair job for %s %s (%s) could not be dispatched: %s', $source::class, SyncHelper::toString($source->getKey()), $method, $e->getMessage()));
+
+            return false;
         }
     }
 

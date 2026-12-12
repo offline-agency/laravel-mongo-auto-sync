@@ -36,7 +36,7 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.4'
-          extensions: mongodb, mbstring, curl, json
+          extensions: mongodb-2.5.10, mbstring, curl, json
           coverage: none
           tools: composer:v2
 
@@ -56,7 +56,7 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.4'
-          extensions: mongodb, mbstring, curl, json
+          extensions: mongodb-2.5.10, mbstring, curl, json
           coverage: none
           tools: composer:v2
 
@@ -117,7 +117,7 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ matrix.php }}
-          extensions: mongodb, mbstring, curl, json
+          extensions: mongodb-2.5.10, mbstring, curl, json
           coverage: ${{ matrix.coverage == true && 'xdebug' || 'none' }}
           tools: composer:v2
 
@@ -202,7 +202,7 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.4'
-          extensions: mongodb, mbstring, curl, json
+          extensions: mongodb-2.5.10, mbstring, curl, json
           coverage: none
           tools: composer:v2
       - name: Install the exact reference versions
@@ -221,11 +221,12 @@ jobs:
 
   # ------------------------------------------------------------------
   # LOWEST-SAFE: minimi dichiarati senza bypass di sicurezza
-  # (ext-mongodb 2.4.0, mongodb/mongodb 2.4.2, Laravel 12.69 / 13.30).
+  # (ext-mongodb 2.5.10, mongodb/mongodb 2.4.2, laravel-mongodb 5.12.2, Laravel 12.77 / 13.46:
+  # advisory Packagist/GHSA verificati il 2026-12-11).
   # Pint/PHPStan non girano qui: con il tooling minimo non sono significativi.
   # ------------------------------------------------------------------
   lowest:
-    name: Lowest-safe / ext-mongodb 2.4.0 / Laravel ${{ matrix.laravel }}
+    name: Lowest-safe / ext-mongodb 2.5.10 / Laravel ${{ matrix.laravel }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -251,14 +252,14 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.4'
-          extensions: mongodb-2.4.0, mbstring, curl, json
+          extensions: mongodb-2.5.10, mbstring, curl, json
           coverage: none
           tools: composer:v2
         env:
           fail-fast: true
       - name: Check the extension version
         run: |
-          php -r 'echo "ext-mongodb ", phpversion("mongodb"), PHP_EOL; exit(phpversion("mongodb") === "2.4.0" ? 0 : 1);'
+          php -r 'echo "ext-mongodb ", phpversion("mongodb"), PHP_EOL; exit(phpversion("mongodb") === "2.5.10" ? 0 : 1);'
       - name: Install the lowest safe dependencies
         run: |
           composer require "laravel/framework:${{ matrix.laravel }}" "orchestra/testbench:${{ matrix.testbench }}" --no-update
@@ -300,7 +301,7 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.4'
-          extensions: mongodb, mbstring, curl, json
+          extensions: mongodb-2.5.10, mbstring, curl, json
           coverage: none
           tools: composer:v2
       - name: Install dependencies

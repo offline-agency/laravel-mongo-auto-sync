@@ -2,14 +2,18 @@
 
 namespace OfflineAgency\MongoAutoSync\Relationships;
 
+use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\HasOneOrMany;
 use Illuminate\Http\Request;
+use MongoDB\BSON\ObjectId;
+use MongoDB\Laravel\Query\Builder as MongoQueryBuilder;
 use OfflineAgency\MongoAutoSync\Context\SyncContext;
 use OfflineAgency\MongoAutoSync\Exceptions\InvalidConfigurationException;
 use OfflineAgency\MongoAutoSync\Exceptions\InvalidRequestException;
 use OfflineAgency\MongoAutoSync\Exceptions\ReferencedConflictException;
+use OfflineAgency\MongoAutoSync\Helpers\IdBatch;
 use OfflineAgency\MongoAutoSync\Helpers\SyncHelper;
 use OfflineAgency\MongoAutoSync\Http\Models\MDModel;
 
@@ -22,25 +26,39 @@ use OfflineAgency\MongoAutoSync\Http\Models\MDModel;
 final class ReferencedWritePlanner
 {
     /**
+     * A payload id that also names the child stored with the integer of its digits.
+     */
+    private const INTEGER_ID = '/^-?[1-9][0-9]*$|^0$/';
+
+    /**
      * @param  array<string, mixed>  $relation  the relationship configuration ($mongoRelation entry)
      * @param  list<object|null>  $documents  the payload documents (SyncHelper::payloadDocuments())
+     * @param  bool  $withDeletes  whether the plan lists the children the payload leaves out (false: the preflight,
+     *                             and a write that keeps them; only the children the payload names are read then)
      *
      * @throws InvalidConfigurationException
      * @throws InvalidRequestException
      */
-    public static function plan(MDModel $parent, string $method, array $relation, array $documents): ReferencedWritePlan
+    public static function plan(MDModel $parent, string $method, array $relation, array $documents, bool $withDeletes = true): ReferencedWritePlan
     {
         [$childClass, $foreignKey, $localKey, $instance] = self::relationship($parent, $method, $relation);
         $isHasOne = $instance instanceof HasOne;
         $clientIds = self::clientIds($method, $relation);
 
-        // every condition of the declared relation (foreign key, local key, extra wheres) and the child's global scopes,
-        // on the connection of the parent (a child model sharing the parent model's connection follows a parent stored
-        // elsewhere, see SyncContext::targetModel()); a new parent owns no child yet
+        // every condition of the declared relation (foreign key, local key, extra wheres, sort, limit, skip,
+        // collation / let) and the child's global scopes, on the connection of the parent (a child model sharing the
+        // parent model's connection follows a parent stored elsewhere, see SyncContext::targetModel()); a new
+        // parent owns no child yet
         $childModel = SyncContext::targetModel($parent::class, SyncContext::connectionName($parent), $childClass);
-        $owner = $parent->exists ? $childModel->newQuery()->mergeConstraintsFrom($instance->getQuery()) : null;
-        /** @var list<MDModel> $children */
-        $children = $owner === null ? [] : array_values(array_filter((clone $owner)->get()->all(), fn ($child) => $child instanceof MDModel));
+        $owner = $parent->exists ? self::relationQuery($childModel, $instance) : null;
+        $documents = array_values(array_filter($documents, fn (?object $document) => $document !== null));
+        // the whole relation when the deletes are needed, for the cardinality of a HasOne, when the relation
+        // selects a window (limit / skip) and when the read path of the child model may reshape what get() returns
+        // (IdBatch::readPathReason()): a filter on the ids would change which children the relation holds;
+        // otherwise only the children the payload names
+        $children = $owner === null ? [] : (($withDeletes || $isHasOne || self::isShaped($owner) || IdBatch::readPathReason($owner) !== null)
+            ? self::children(clone $owner)
+            : self::childrenNamed($owner, $method, $documents));
         if ($isHasOne && count($children) > 1) {
             throw new ReferencedConflictException("Relationship '{$method}' holds more than one document for this parent: resolve the duplicates before writing it.");
         }
@@ -51,7 +69,6 @@ final class ReferencedWritePlanner
         }
 
         $writable = self::writableFields(new $childClass, $foreignKey);
-        $documents = array_values(array_filter($documents, fn (?object $document) => $document !== null));
         if ($isHasOne && count($documents) > 1) {
             throw new InvalidRequestException("Relationship '{$method}' holds at most one document.");
         }
@@ -98,7 +115,7 @@ final class ReferencedWritePlanner
             $updates[] = ['child' => $child, 'attributes' => $attributes, 'revision' => $revision];
         }
 
-        $deletes = array_values(array_filter($children, fn (MDModel $child) => ! isset($retained[SyncHelper::idKey(SyncHelper::storedKey($child))])));
+        $deletes = $withDeletes ? array_values(array_filter($children, fn (MDModel $child) => ! isset($retained[SyncHelper::idKey(SyncHelper::storedKey($child))]))) : [];
 
         return new ReferencedWritePlan($method, $childClass, SyncContext::connectionName($childModel), $foreignKey, $localKey, $creates, $updates, $deletes, $owner);
     }
@@ -152,10 +169,178 @@ final class ReferencedWritePlanner
     {
         [$childClass, $foreignKey, $localKey, $instance] = self::relationship($parent, $method, $relation);
         $childModel = SyncContext::targetModel($parent::class, SyncContext::connectionName($parent), $childClass);
-        $owner = $parent->exists ? $childModel->newQuery()->mergeConstraintsFrom($instance->getQuery()) : null;
-        $children = $owner === null ? [] : array_values(array_filter((clone $owner)->get()->all(), fn ($child) => $child instanceof MDModel));
+        $owner = $parent->exists ? self::relationQuery($childModel, $instance) : null;
+        $children = $owner === null ? [] : self::children(clone $owner);
 
         return new ReferencedWritePlan($method, $childClass, SyncContext::connectionName($childModel), $foreignKey, $localKey, [], [], $children, $owner);
+    }
+
+    /**
+     * The declared relation as a query of $childModel (the connection of the parent): its conditions and the child's
+     * global scopes, and its shape (sort, limit, skip) and filter options (collation, let), so the children read
+     * are exactly those the relation holds.
+     *
+     * @param  HasOneOrMany<Model, Model, mixed>  $instance
+     * @return EloquentBuilder<MDModel>
+     */
+    private static function relationQuery(MDModel $childModel, HasOneOrMany $instance): EloquentBuilder
+    {
+        $relation = $instance->getQuery();
+        $owner = $childModel->newQuery()->mergeConstraintsFrom($relation);
+        $from = $relation->getQuery();
+        $to = $owner->getQuery();
+        $to->orders = $from->orders;
+        $to->limit = $from->limit;
+        $to->offset = $from->offset;
+        if ($from instanceof MongoQueryBuilder && $to instanceof MongoQueryBuilder) {
+            $to->options = $from->options;
+        }
+
+        // the child's global scopes applied once, into the query itself: the paging they add (skip, limit) is then
+        // part of the window, and conditions() can remove it from an exact-key check instead of the scopes
+        // adding it back when the check runs
+        return SyncHelper::scopedOnce($owner);
+    }
+
+    /**
+     * Whether the relation selects a window of the matching children (limit / skip): its membership cannot be
+     * checked by adding a condition to it, nor reproduced by the filter of a write.
+     *
+     * @param  EloquentBuilder<MDModel>  $owner
+     *
+     * @internal
+     */
+    public static function isShaped(EloquentBuilder $owner): bool
+    {
+        $query = $owner->getQuery();
+        $options = $query instanceof MongoQueryBuilder ? $query->options : [];
+
+        return $query->limit !== null || ($query->offset ?? 0) > 0 || isset($options['limit']) || ($options['skip'] ?? 0) > 0;
+    }
+
+    /**
+     * Whether $child is still a child the relation holds ($owner) and still matches $constraint (the owner with
+     * the conditions of the write, a revision): one read, or two when the relation selects a window.
+     *
+     * @param  EloquentBuilder<MDModel>  $owner
+     * @param  EloquentBuilder<MDModel>  $constraint
+     *
+     * @internal
+     */
+    public static function holds(EloquentBuilder $owner, EloquentBuilder $constraint, MDModel $child): bool
+    {
+        $key = SyncHelper::exactKey($child);
+        if ($key === null || ! self::inWindow($owner, $key)) {
+            return false;
+        }
+
+        return SyncHelper::whereExactKeys(self::conditions($constraint), [$key])->exists();
+    }
+
+    /**
+     * The child of the relation stored with the key $id (an ObjectId string), or null.
+     *
+     * @param  EloquentBuilder<MDModel>  $owner
+     *
+     * @internal
+     */
+    public static function heldChild(EloquentBuilder $owner, string $id): ?MDModel
+    {
+        $child = self::conditions($owner)->whereKey($id)->first();
+        $key = $child instanceof MDModel ? SyncHelper::exactKey($child) : null;
+
+        return $child instanceof MDModel && $key !== null && self::inWindow($owner, $key) ? $child : null;
+    }
+
+    /**
+     * Whether the window of a relation with a limit / skip holds the child stored with $key (always true for a
+     * relation without one: its conditions alone decide).
+     *
+     * @param  EloquentBuilder<MDModel>  $owner
+     */
+    private static function inWindow(EloquentBuilder $owner, int|string|ObjectId $key): bool
+    {
+        if (! self::isShaped($owner)) {
+            return true;
+        }
+        foreach (self::children(clone $owner) as $held) {
+            $heldKey = SyncHelper::exactKey($held);
+            if ($heldKey !== null && SyncHelper::isFormOf($heldKey, $key, exact: true)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * The conditions of a relation query without its window (sort, limit, skip: on the builder or as options), for a
+     * filter on one child; its membership of the window is checked separately (inWindow()).
+     *
+     * @param  EloquentBuilder<MDModel>  $query
+     * @return EloquentBuilder<MDModel>
+     */
+    private static function conditions(EloquentBuilder $query): EloquentBuilder
+    {
+        $conditions = clone $query;
+        $base = $conditions->getQuery();
+        $base->limit = null;
+        $base->offset = null;
+        $base->orders = null;
+        if ($base instanceof MongoQueryBuilder) {
+            $base->options = array_diff_key($base->options, array_flip(['limit', 'skip', 'sort']));
+        }
+
+        return $conditions;
+    }
+
+    /**
+     * @param  EloquentBuilder<MDModel>  $query
+     * @return list<MDModel>
+     */
+    private static function children(EloquentBuilder $query): array
+    {
+        return array_values(array_filter($query->get()->all(), fn ($child) => $child instanceof MDModel));
+    }
+
+    /**
+     * The children of the relation that the payload documents name by id (both stored forms of an ObjectId string,
+     * and the integer of an integer string): no read when the payload names none. The ids are read in chunks
+     * (IdBatch::chunks(): a bounded command whatever the size of the payload), each in its stored forms once.
+     *
+     * @param  EloquentBuilder<MDModel>  $owner
+     * @param  list<object>  $documents
+     * @return list<MDModel>
+     *
+     * @throws InvalidRequestException
+     */
+    private static function childrenNamed(EloquentBuilder $owner, string $method, array $documents): array
+    {
+        $ids = [];
+        foreach ($documents as $document) {
+            $id = self::id($method, self::attributes($document));
+            if ($id !== null) {
+                $ids[] = $id;
+            }
+        }
+
+        $children = [];
+        foreach (IdBatch::chunks(SyncHelper::uniqueIds($ids)) as $chunk) {
+            $forms = [];
+            foreach ($chunk as $id) {
+                foreach (SyncHelper::idVariants($id) as $form) {
+                    $forms[$form instanceof ObjectId ? 'oid:'.$form : SyncHelper::idKey($form)] = $form;
+                }
+                if (preg_match(self::INTEGER_ID, (string) $id) === 1) {
+                    $forms['int:'.(int) $id] = (int) $id;
+                }
+            }
+            $query = clone $owner;
+            $query->getQuery()->wheres[] = ['type' => 'raw', 'sql' => ['_id' => ['$in' => array_values($forms)]], 'boolean' => 'and'];
+            array_push($children, ...self::children($query));
+        }
+
+        return $children;
     }
 
     /**
@@ -215,8 +400,27 @@ final class ReferencedWritePlanner
         if (! $instance instanceof HasOneOrMany || $instance->getForeignKeyName() !== $foreignKey || $instance->getLocalKeyName() !== $localKey || ! $instance->getRelated() instanceof $childClass) {
             throw new InvalidConfigurationException("Relationship '{$method}' must be a hasOne/hasMany of {$childClass} on '{$foreignKey}'.");
         }
+        self::assertKeyedById($method, $instance->getRelated());
 
         return [$childClass, $foreignKey, $localKey, $instance];
+    }
+
+    /**
+     * A referenced child is found, owned and written by its _id (the payload id, the ownership filter of its writes,
+     * the cascade of its parent's delete): a child model with another primary key (a custom string key such as
+     * 'code') would be read by one field and written by another, so its relationship is rejected before anything
+     * is read or written. 'id' is laravel-mongodb's alias of _id.
+     *
+     * @throws InvalidConfigurationException
+     *
+     * @internal
+     */
+    public static function assertKeyedById(string $method, Model $child): void
+    {
+        $key = $child->getKeyName();
+        if ($key !== '_id' && $key !== 'id') {
+            throw new InvalidConfigurationException("Relationship '{$method}' needs a child model keyed by _id: ".$child::class." uses the primary key '{$key}'.");
+        }
     }
 
     /**
@@ -285,7 +489,7 @@ final class ReferencedWritePlanner
     private static function storedChild(string $method, array $childrenById, string $id): ?MDModel
     {
         $asString = $childrenById[SyncHelper::idKey($id)] ?? null;
-        $asInteger = preg_match('/^-?[1-9][0-9]*$|^0$/', $id) === 1 ? ($childrenById[SyncHelper::idKey((int) $id)] ?? null) : null;
+        $asInteger = preg_match(self::INTEGER_ID, $id) === 1 ? ($childrenById[SyncHelper::idKey((int) $id)] ?? null) : null;
         if ($asString !== null && $asInteger !== null) {
             throw new InvalidRequestException("Ambiguous id in relationship '{$method}': it matches an integer id and a string id.");
         }

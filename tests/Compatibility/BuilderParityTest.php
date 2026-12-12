@@ -115,4 +115,4 @@ test('incrementing an embedded model persists the amount and the extra columns w
     expect($address->isDirty())->toBeFalse();
     expect($address->getOriginal('visits'))->toBe(2);
     expect($saves)->toBe(2);
-});
+})->after(fn () => User::truncate()); // the users collection is shared with other test files

@@ -43,7 +43,7 @@ class Book extends MDModel
 }
 ```
 
-The child model must extend `MDModel`, the relation method must be a `hasOne` / `hasMany` of the configured model on the configured `foreignKey` and `localKey` (default `id`), otherwise `InvalidConfigurationException` is thrown. Extra conditions written in the relation method (`->where('status', 'active')`) are part of the relation: a child they exclude is never updated, deleted or adopted through the payload.
+The child model must extend `MDModel` and be keyed by its document `_id` (`$primaryKey` `_id`, or `id`, laravel-mongodb's alias of `_id`), and the relation method must be a `hasOne` / `hasMany` of the configured model on the configured `foreignKey` and `localKey` (default `id`), otherwise `InvalidConfigurationException` is thrown. A child model with another primary key (for example a string `code`) is rejected before anything is read or written: by `storeWithSync()` / `updateWithSync()` when the relationship is in the request, and by `destroyWithSync()` when its `onParentDelete` deletes the children (checked for every such relationship before the first child is deleted; `destroyWithSync(false)` deletes the parent only and does not check). 4.0 did not support such models either: their updates failed with a `ReferencedConflictException`. Since 4.1. Everything written in the relation method is part of the relation: extra conditions (`->where('status', 'active')`), the sort, `limit` / `skip` and the query options `collation` and `let` (for an `$expr` condition). A child the relation does not hold (excluded by a condition, or outside the window of a `limit` / `skip`) is never updated, deleted or adopted through the payload. The options are carried to the reads and to the constrained update/delete of the children, so relations with `$expr` + `let` or a collation can be written. Paging set through `options(['skip' => ..., 'limit' => ..., 'sort' => ...])` or added by the child model's global scopes is part of the window as well. The child model's global scopes are applied once; Eloquent `afterQuery()` callbacks they register are ignored when the children are read, as Eloquent's own reads ignore them. The preflight of an update reads only the children the payload names, unless the child model may reshape what `get()` returns (an Eloquent builder other than the package's, a query builder other than laravel-mongodb's, or its own `newCollection()`): then it reads the whole relation, as the write does, so both see the same children. Since 4.1; 4.0 honoured the extra conditions only, see [UPGRADE-4.1.md](../UPGRADE-4.1.md#5-referenced-relationships-hasone--hasmany).
 
 ## Writing children
 
@@ -77,7 +77,7 @@ $author->updateWithSync(new Request, [
 | the same child twice, or `id` and `_id` naming different children | `InvalidRequestException: Duplicate referenced document ...` |
 | a field that is not an item or a relationship of the child, or the foreign key | `InvalidRequestException: Field 'x' is not writable ...` |
 | more than one document in a `HasOne` | `InvalidRequestException: Relationship 'profile' holds at most one document.` |
-| a `HasOne` that already holds several stored documents (legacy data) | `ReferencedConflictException`, nothing written: resolve the duplicates first |
+| a `HasOne` that already holds several stored documents (legacy data) | `ReferencedConflictException`, nothing written: resolve the duplicates first. Since 4.1 the documents are counted on the relation as declared: a `HasOne` with `limit(1)` holds one document, duplicates outside it are not a conflict |
 | a child whose own full request would be invalid (an item or a relationship key of the child missing, a malformed nested payload) | the child's `InvalidRequestException`, before anything is written |
 | `null` | no document (an empty `HasOne`) |
 
@@ -93,16 +93,37 @@ For top-level relationships, the whole payload of every referenced relationship 
 
 ### Ownership is enforced by the write itself
 
-A child can change owner between the plan and the write (another request re-parents it). Every update and delete of a child carries the relation's conditions (foreign key, local key, extra wheres) in the filter of the query itself (`MDModel::withWriteConstraint()`), and that query must match the child: when it matches nothing, the write is aborted **before** Eloquent's "after" events (`updated`, `deleted`, `trashed`) fire. A check right before the write only fails earlier.
+A child can change owner between the plan and the write (another request re-parents it). Every update and delete of a child carries the relation's conditions (foreign key, local key, extra wheres) and (since 4.1) its filter options (`collation`, `let`) and the conditions of the child model's global scopes in the query itself (`MDModel::withWriteConstraint()`), and that query must match the child: when it matches nothing, the write is aborted **before** Eloquent's "after" events (`updated`, `deleted`, `trashed`) fire. A check right before the write only fails earlier.
+
+Since 4.1 a string child id is matched exactly (an anchored regular expression next to the `_id` filter), in the write and in the ownership checks: a case-insensitive collation of the relation never extends them to another child whose id differs only by case. The other conditions of the relation still compare with its collation.
 
 | Race | Result |
 | --- | --- |
 | a child to **update** changed owner | `ReferencedConflictException`; that child is not written and no `updated` event fires. Children written before it in the same request stay written, unless the call runs in a transaction (see below). |
+| a child to **update** left the child model's global scope (since 4.1) | the same `ReferencedConflictException` ("changed owner"): the scope's conditions are part of the write filter |
 | a child to **delete** (left out of the payload) changed owner | skipped: it is no longer this parent's child; no `deleted` / `trashed` event fires |
 | `destroyWithSync()` with `onParentDelete = delete` | deletes the children owned when it runs, read again through the relation (never a cached relation); one taken over meanwhile is skipped |
 | a child to delete changes owner while its own lifecycle runs | a child is deleted with its own `destroyWithSync()`: its referenced children and its target copies are removed first, then its own constrained delete is skipped. The child keeps its document but loses them. |
 
 `updating` / `deleting` / `saving` still fire before the query runs: they announce a write, they do not confirm it.
+
+### Relations with a window (`limit` / `skip`)
+
+Since 4.1. The window of a relation depends on all its children: adding an `_id` filter before the `limit` would change which children it holds. For a relation with `limit` / `skip`, the whole relation is read to decide membership, and the window is checked again by a read right before each child write; the write filter itself carries the conditions (foreign key, wheres, revision) and the filter options.
+
+| Race | Result |
+| --- | --- |
+| a child to **update** left the window between the check and the write | `ReferencedConflictException` ("changed owner"), as for an ownership change |
+| a child to **delete** left the window | skipped |
+
+The window check and the write are two operations: without a transaction a concurrent change can still move a child out of the window between them (ownership by foreign key, conditions and revision stays atomic). Run the call with `'transaction' => true` to make them consistent.
+
+### Cancelled operations
+
+Since 4.1 the parent is saved once, before its target copies and its referenced children are written:
+
+- a `saving` / `creating` / `updating` listener of the parent that returns `false` cancels the whole `storeWithSync()` / `updateWithSync()`: no child is created, updated or deleted and no target copy is written; the instance gets back the state it had before the call;
+- a `deleting` listener of the parent that returns `false` cancels `destroyWithSync()`: no child is deleted (whatever `onParentDelete`) and no target copy is removed.
 
 ### Revisions: no lost update on the same child
 
@@ -178,11 +199,14 @@ With `'transaction' => true` (default `false`) the call runs in one MongoDB tran
 
 Any other value throws `InvalidConfigurationException` before anything is deleted. There is no implicit cascade: set `'delete'` explicitly.
 
+Since 4.1 the cascade runs after the last `deleting` listener of the parent accepted the delete, right before the delete query, while the parent still exists (also with `SoftDeletes`), so a child scope that requires its parent (`whereHas('parent')`) still finds the children.
+
 A child is deleted with its own `destroyWithSync()` (also when the payload leaves it out): its referenced children follow their own `onParentDelete`, and its copies on targets are removed, on the synchronous and the background path.
 
 ## Ids and local keys
 
 - Payload ids are strings. `"7"` names the child stored with the string `"7"` or with the integer `7` (imported data); when the parent owns both, the id is ambiguous and rejected (`InvalidRequestException`). Ids keep their BSON type everywhere else: `7` and `"7"` are two children.
+- Since 4.1 a child stored with a 24-hex string `_id` (imported data) is updated and deleted through its parent with that exact `_id`: the write is not cast to the `ObjectId` of the same digits. A plain `save()` of such a document outside its parent is still cast by laravel-mongodb.
 - A custom `localKey` cannot change once the parent is stored, and a new parent cannot take a value another parent, or existing children, already use (`InvalidRequestException`, before anything is written): either would move the relationship to other documents.
 
 ## Supported subset
@@ -190,3 +214,9 @@ A child is deleted with its own `destroyWithSync()` (also when the payload leave
 Children are matched through the declared relation (all its conditions) with the child model's global scopes (a soft-deleted child is absent), on the parent's connection: a child model declared on the same connection as the parent model follows a parent stored on another connection or tenant database, see [tenancy.md](tenancy.md).
 
 Only `HasOne` and `HasMany` written through `storeWithSync()` / `updateWithSync()` with a foreign key on the child. `BelongsTo`, `BelongsToMany` and morph relations are not supported. A referenced relationship declared on an embedded mini model is checked by the same rules when it is written, but not in the top-level preflight. Children are written one by one through their own `storeWithSync()` / `updateWithSync()`, so their Eloquent events fire.
+
+Limits:
+- relations with `limit` / `skip`: the window check before each child write is a separate read (see "Relations with a window"); without `'transaction' => true` it is not atomic with the write;
+- an embedded mini model that declares relationships of its own is saved as a document of its own collection while it is built: when the top-level save is cancelled without `'transaction' => true`, that nested document stays written (with `'transaction' => true` the cancel aborts the transaction and rolls it back; in a transaction of your own, it stays if you commit);
+- constrained child writes need an acknowledged write concern, as in 4.0: under `w=0` laravel-mongodb reports 0 documents written and the write throws `ConstrainedWriteMissedException`; a collated relation cannot be written with `w=0` at all (MongoDB refuses a collation on unacknowledged writes);
+- a builder delete with filter options and a limit greater than 1 deletes every match, as laravel-mongodb's own delete does.

@@ -80,7 +80,7 @@ test('update with sync with embeds one on target', function () {
 
     $faker = Factory::create();
 
-    $navigation = Navigation::all()->last();
+    $navigation = $this->createNavigation();
 
     $options = [
         'request_type' => 'partial',
@@ -105,7 +105,7 @@ test('update with sync with embeds many on target', function () {
 
     $faker = Factory::create();
 
-    $navigation = Navigation::all()->last();
+    $navigation = $this->createNavigation();
 
     $options = [
         'request_type' => 'partial',
@@ -130,7 +130,7 @@ test('update different input type', function () {
 
     $faker = Factory::create();
 
-    $navigation = Navigation::all()->last();
+    $navigation = $this->createNavigation();
 
     $options = [
         'request_type' => 'partial',
@@ -159,7 +159,7 @@ test('update null value on all field except text and code', function () {
 
     $faker = Factory::create();
 
-    $navigation = Navigation::all()->last();
+    $navigation = $this->createNavigation();
 
     $options = [
         'request_type' => 'partial',

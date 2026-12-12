@@ -5,6 +5,8 @@ use OfflineAgency\MongoAutoSync\Exceptions\InvalidRequestException;
 use Tests\Models\RefAuthor;
 use Tests\Models\RefBook;
 
+require_once __DIR__.'/helpers.php';
+
 // F01 x F07: disabling target sync is not a way around referenced-child ownership, and children are still written.
 it('keeps referenced ownership and writes children when target sync is disabled', function () {
     $a = ownershipAuthor('A', [['title' => 'A1']]);

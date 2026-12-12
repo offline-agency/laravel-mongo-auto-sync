@@ -1,7 +1,6 @@
 <?php
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use MongoDB\BSON\ObjectId;
 use OfflineAgency\MongoAutoSync\Exceptions\InvalidConfigurationException;
@@ -46,7 +45,7 @@ function optOutUpdateSubItem(SubItem $subItem, string $navigationJson, string $t
 
 function optOutRunWorker(): void
 {
-    Artisan::call('queue:work', ['connection' => 'mongodb', '--stop-when-empty' => true, '--sleep' => 0]);
+    runQueueWorker(['--sleep' => 0]);
 }
 
 /**

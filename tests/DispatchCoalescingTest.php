@@ -1,7 +1,6 @@
 <?php
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use OfflineAgency\MongoAutoSync\Helpers\SyncHelper;
 use OfflineAgency\MongoAutoSync\Jobs\SyncTargetJob;
@@ -45,7 +44,7 @@ function coalescedEntries(string $navigationId, string $subItemId): array
 
 function coalescedWorker(): void
 {
-    Artisan::call('queue:work', ['connection' => 'mongodb', '--stop-when-empty' => true, '--sleep' => 0, '--tries' => 1]);
+    runQueueWorker(['--sleep' => 0, '--tries' => 1]);
 }
 
 function coalescedSubItem(string $navigationJson, string $text = 'coalesced'): SubItem
