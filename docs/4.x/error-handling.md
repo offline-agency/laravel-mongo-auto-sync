@@ -47,7 +47,7 @@ A relationship with a target whose `type` is neither `EmbedsMany` nor `EmbedsOne
 
 ### `ModelNotFoundException`
 
-Console commands `drop:collection` and `model-doc:generate`: no model with the given name in `model_path` or `other_models`. Not to be confused with Eloquent's `Illuminate\Database\Eloquent\ModelNotFoundException`.
+Console commands `drop:collection` and `model-doc:generate`: no model with the given name in `model_path` or `other_models`. Not to be confused with Eloquent's `Illuminate\Database\Eloquent\ModelNotFoundException` (thrown by `findOrFail()`): the two classes share a short name, so check the `use` statement when you catch either. The sync methods never throw the package one.
 
 ### `SyncContextException`
 

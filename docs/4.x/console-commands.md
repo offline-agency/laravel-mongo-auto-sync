@@ -19,7 +19,7 @@ Model discovery (all commands except `sync-collection` and `benchmark`): the fil
 php artisan mongo-sync:check-config
 ```
 
-No arguments or options. For every discovered class with `getMongoRelation()` it checks each relationship: `type` is one of `EmbedsOne`, `EmbedsMany`, `HasOne`, `HasMany`; `model` is an existing class; with a target (`has-target` not `false`), `modelTarget`, `methodOnTarget` and `modelOnTarget` are present and `modelTarget` exists. It does not check the relation methods nor referenced-relationship keys (those are checked when a write runs).
+No arguments or options. For every discovered class with `getMongoRelation()` it checks each relationship: `type` is one of `EmbedsOne`, `EmbedsMany`, `HasOne`, `HasMany`; `model` is an existing class; with a target (`has-target` not `false`), `modelTarget`, `methodOnTarget` and `modelOnTarget` are present and `modelTarget` exists. It does **not** check: `typeOnTarget`, the referenced keys (`foreignKey`, `localKey`, `onParentDelete`, `clientIds`), whether `methodOnTarget` exists on the target, or whether the relation methods (`tags()`, `books()`) exist and match the declaration. Those are checked when a write runs, so a clean `check-config` does not prove a relationship can be written.
 
 Exit codes: `0` all valid; `1` an invalid relationship, a model that cannot be instantiated, or a missing / unreadable `model_path`. Use it as a CI step.
 
@@ -50,7 +50,11 @@ php artisan mongo-sync:sync-collection "App\Models\Post"
 | --- | --- |
 | `model` | the fully qualified class name of an instantiable Eloquent model |
 
-Reads every document of the model in chunks of 100 and, for each relationship with a target, dispatches `SyncTargetJob::dispatchFor($document, $method, $relation, <current references>, [])` on `queue_connection` / `queue_name`, **whatever `use_background_sync` says**. Each job rewrites the copy of the document on the targets it references; it does not clean targets that the document no longer references (use `mongo-sync:analyse` for those). A worker must run (or the queue driver must be `sync`).
+Reads every document of the model in chunks of 100 and, for each relationship with a target, dispatches `SyncTargetJob::dispatchFor($document, $method, $relation, <current references>, [])` on `queue_connection` / `queue_name`, **whatever `use_background_sync` says**. Current behaviour, to know before running it:
+
+- each job only adds or rewrites (upserts) the copy of the document on the targets it currently references; it removes nothing, so copies left on targets the document no longer references stay (find them with `mongo-sync:analyse`);
+- a relationship counts as "with a target" unless it declares `'has-target' => false`, so a `HasOne` / `HasMany` relationship that omits that key also gets a job, and that job fails in the worker because the relationship has no `modelTarget`: declare `'has-target' => false` on referenced relationships, as [referenced-relationships.md](referenced-relationships.md#declaration) shows;
+- a worker must run (or the queue driver must be `sync`), even in synchronous mode.
 
 Exit codes: `0` after dispatching; `1` when the class does not exist or is not an instantiable Eloquent model (checked before anything is read).
 

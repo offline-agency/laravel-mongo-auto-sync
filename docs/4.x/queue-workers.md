@@ -4,11 +4,21 @@ With `use_background_sync=true` every target write is a queued `OfflineAgency\Mo
 
 ## Run a worker
 
-Jobs go to `queue_connection` / `queue_name` (`null`: the application defaults). Run a worker on the same pair:
+Jobs go to `queue_connection` / `queue_name`. Both default to `null`: the application's default connection and that connection's default queue (usually `default`). To give sync jobs their own queue, set it first:
+
+```dotenv
+MONGO_AUTO_SYNC_BACKGROUND_SYNC=true
+MONGO_AUTO_SYNC_QUEUE_CONNECTION=redis
+MONGO_AUTO_SYNC_QUEUE_NAME=mongo_auto_sync
+```
+
+Then run a worker on the same pair:
 
 ```bash
 php artisan queue:work redis --queue=mongo_auto_sync --tries=3 --backoff=10
 ```
+
+Without `MONGO_AUTO_SYNC_QUEUE_NAME` the jobs go to the default queue, and a worker started with `--queue=mongo_auto_sync` never sees them.
 
 - Any Laravel queue driver works (database, Redis, SQS, Beanstalkd). With the `sync` driver the job runs inside the request (after the commit of an open transaction), which removes the latency but not the job semantics.
 - Keep workers alive with your process manager (Supervisor, systemd) or Laravel Horizon, as for any Laravel queue.

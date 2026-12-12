@@ -33,6 +33,8 @@ use OfflineAgency\MongoAutoSync\Context\SyncContextResolver;
 use OfflineAgency\MongoAutoSync\Exceptions\SyncContextException;
 use OfflineAgency\MongoAutoSync\Http\Models\MDModel;
 
+// Tenancy and Tenant stand for YOUR tenancy package's API (current tenant, switch, tenant lookup):
+// replace them with the calls of the package you use. They are not part of laravel-mongo-auto-sync.
 final class TenantContextResolver implements SyncContextResolver
 {
     public function current(MDModel $source): ?string

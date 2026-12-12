@@ -99,7 +99,7 @@ A relationship is sent as a **JSON string** (as a form field carries it), holdin
 - An empty relationship is `null`, `""`, `"[]"` or `"null"`. Since 4.0 `"0"`, `"false"` and any string that is not valid JSON throw `InvalidRequestException`.
 - From PHP, build it with `json_encode()`: `'tags' => json_encode([['ref_id' => $tag->id, 'name' => $tag->name, 'slug' => $tag->slug]])`.
 
-The values of the request objects are what the **source** stores in its embedded copy. What the **targets** receive is built from the source itself: see [inverse-sync.md](inverse-sync.md).
+The values of the request objects are what the **source** stores in its embedded copy: the package does not read `name` or `slug` from the tag, it stores what the client sent. Build the payload server-side from the stored targets when the client is not trusted ([security.md](security.md#what-the-package-does-not-guarantee)). What the **targets** receive is built from the source itself: see [inverse-sync.md](inverse-sync.md).
 
 ### Nested embedded relationships
 
@@ -107,7 +107,7 @@ A mini model can declare relationships of its own. Their payloads are separate r
 
 ## Full and partial requests
 
-`storeWithSync(Request $request, array $additionalData = [], array $options = [], array $target_additional_data = [])` merges `$additionalData` into the request, then validates it **before anything is written**:
+`storeWithSync(Request $request, array $additionalData = [], array $options = [], array $target_additional_data = [])` merges `$additionalData` into the request (`Request::merge()`: a key present in both takes the `$additionalData` value, and the request object you passed is modified), then validates it **before anything is written**. Items and relationships can therefore come from the request, from `$additionalData`, or from both:
 
 | Request | A relationship key is missing |
 | --- | --- |

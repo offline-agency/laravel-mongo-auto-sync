@@ -12,7 +12,7 @@ php artisan vendor:publish --provider="OfflineAgency\MongoAutoSync\MongoAutoSync
 | --- | --- | --- | --- |
 | `model_path` | | `app_path().'/Models'` | Console commands: the directory scanned (recursively) for models. |
 | `model_namespace` | | `'App\Models'` | Console commands: the namespace of `model_path`; a sub-directory maps to a sub-namespace (PSR-4). |
-| `other_models` | | `['user' => ['model_path' => app_path(), 'model_namespace' => 'App']]` | Console commands: extra models outside `model_path`. The key is the class base name in lower case, the class is `model_namespace\Ucfirst(key)` (here `App\User`). Only `model_namespace` is read. A missing class is skipped. |
+| `other_models` | | `['user' => ['model_path' => app_path(), 'model_namespace' => 'App']]` | Console commands: extra models outside `model_path`. The key is the class base name in lower case, the class is `model_namespace\Ucfirst(key)` (here `App\User`). Only `model_namespace` is read: the `model_path` of an entry is not read by any command (kept for compatibility; do not rely on it). A missing class is skipped. |
 | `use_background_sync` | `MONGO_AUTO_SYNC_BACKGROUND_SYNC` | `false` | `false`: targets are written inside the `*WithSync` call. `true`: a queued `SyncTargetJob` writes them; a worker is required. See [sync-modes.md](sync-modes.md). |
 | `queue_connection` | `MONGO_AUTO_SYNC_QUEUE_CONNECTION` | `null` | Queue connection of `SyncTargetJob` (`null` or `''`: the application default). |
 | `queue_name` | `MONGO_AUTO_SYNC_QUEUE_NAME` | `null` | Queue name of `SyncTargetJob` (`null` or `''`: the connection's default queue). |

@@ -13,7 +13,7 @@
 The Laravel floor is the first release of each line without the advisory CVE-2026-102279, and `mongodb/mongodb` 2.4.2 the first without CVE-2026-88023: Composer refuses the older versions.
 
 ```bash
-composer require offline-agency/laravel-mongo-auto-sync:^4.0
+composer require offline-agency/laravel-mongo-auto-sync:^4.1
 ```
 
 ## 1. MongoDB driver and namespaces

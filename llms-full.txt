@@ -710,7 +710,7 @@ php artisan vendor:publish --provider="OfflineAgency\MongoAutoSync\MongoAutoSync
 | --- | --- | --- | --- |
 | `model_path` | | `app_path().'/Models'` | Console commands: the directory scanned (recursively) for models. |
 | `model_namespace` | | `'App\Models'` | Console commands: the namespace of `model_path`; a sub-directory maps to a sub-namespace (PSR-4). |
-| `other_models` | | `['user' => ['model_path' => app_path(), 'model_namespace' => 'App']]` | Console commands: extra models outside `model_path`. The key is the class base name in lower case, the class is `model_namespace\Ucfirst(key)` (here `App\User`). Only `model_namespace` is read. A missing class is skipped. |
+| `other_models` | | `['user' => ['model_path' => app_path(), 'model_namespace' => 'App']]` | Console commands: extra models outside `model_path`. The key is the class base name in lower case, the class is `model_namespace\Ucfirst(key)` (here `App\User`). Only `model_namespace` is read: the `model_path` of an entry is not read by any command (kept for compatibility; do not rely on it). A missing class is skipped. |
 | `use_background_sync` | `MONGO_AUTO_SYNC_BACKGROUND_SYNC` | `false` | `false`: targets are written inside the `*WithSync` call. `true`: a queued `SyncTargetJob` writes them; a worker is required. See [sync-modes.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/sync-modes.md). |
 | `queue_connection` | `MONGO_AUTO_SYNC_QUEUE_CONNECTION` | `null` | Queue connection of `SyncTargetJob` (`null` or `''`: the application default). |
 | `queue_name` | `MONGO_AUTO_SYNC_QUEUE_NAME` | `null` | Queue name of `SyncTargetJob` (`null` or `''`: the connection's default queue). |
@@ -847,7 +847,7 @@ A relationship is sent as a **JSON string** (as a form field carries it), holdin
 - An empty relationship is `null`, `""`, `"[]"` or `"null"`. Since 4.0 `"0"`, `"false"` and any string that is not valid JSON throw `InvalidRequestException`.
 - From PHP, build it with `json_encode()`: `'tags' => json_encode([['ref_id' => $tag->id, 'name' => $tag->name, 'slug' => $tag->slug]])`.
 
-The values of the request objects are what the **source** stores in its embedded copy. What the **targets** receive is built from the source itself: see [inverse-sync.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/inverse-sync.md).
+The values of the request objects are what the **source** stores in its embedded copy: the package does not read `name` or `slug` from the tag, it stores what the client sent. Build the payload server-side from the stored targets when the client is not trusted ([security.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/security.md#what-the-package-does-not-guarantee)). What the **targets** receive is built from the source itself: see [inverse-sync.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/inverse-sync.md).
 
 ### Nested embedded relationships
 
@@ -855,7 +855,7 @@ A mini model can declare relationships of its own. Their payloads are separate r
 
 ## Full and partial requests
 
-`storeWithSync(Request $request, array $additionalData = [], array $options = [], array $target_additional_data = [])` merges `$additionalData` into the request, then validates it **before anything is written**:
+`storeWithSync(Request $request, array $additionalData = [], array $options = [], array $target_additional_data = [])` merges `$additionalData` into the request (`Request::merge()`: a key present in both takes the `$additionalData` value, and the request object you passed is modified), then validates it **before anything is written**. Items and relationships can therefore come from the request, from `$additionalData`, or from both:
 
 | Request | A relationship key is missing |
 | --- | --- |
@@ -1081,11 +1081,21 @@ With `use_background_sync=true` every target write is a queued `OfflineAgency\Mo
 
 ## Run a worker
 
-Jobs go to `queue_connection` / `queue_name` (`null`: the application defaults). Run a worker on the same pair:
+Jobs go to `queue_connection` / `queue_name`. Both default to `null`: the application's default connection and that connection's default queue (usually `default`). To give sync jobs their own queue, set it first:
+
+```dotenv
+MONGO_AUTO_SYNC_BACKGROUND_SYNC=true
+MONGO_AUTO_SYNC_QUEUE_CONNECTION=redis
+MONGO_AUTO_SYNC_QUEUE_NAME=mongo_auto_sync
+```
+
+Then run a worker on the same pair:
 
 ```bash
 php artisan queue:work redis --queue=mongo_auto_sync --tries=3 --backoff=10
 ```
+
+Without `MONGO_AUTO_SYNC_QUEUE_NAME` the jobs go to the default queue, and a worker started with `--queue=mongo_auto_sync` never sees them.
 
 - Any Laravel queue driver works (database, Redis, SQS, Beanstalkd). With the `sync` driver the job runs inside the request (after the commit of an open transaction), which removes the latency but not the job semantics.
 - Keep workers alive with your process manager (Supervisor, systemd) or Laravel Horizon, as for any Laravel queue.
@@ -1350,7 +1360,7 @@ A relationship with a target whose `type` is neither `EmbedsMany` nor `EmbedsOne
 
 ### `ModelNotFoundException`
 
-Console commands `drop:collection` and `model-doc:generate`: no model with the given name in `model_path` or `other_models`. Not to be confused with Eloquent's `Illuminate\Database\Eloquent\ModelNotFoundException`.
+Console commands `drop:collection` and `model-doc:generate`: no model with the given name in `model_path` or `other_models`. Not to be confused with Eloquent's `Illuminate\Database\Eloquent\ModelNotFoundException` (thrown by `findOrFail()`): the two classes share a short name, so check the `use` statement when you catch either. The sync methods never throw the package one.
 
 ### `SyncContextException`
 
@@ -1415,7 +1425,7 @@ Model discovery (all commands except `sync-collection` and `benchmark`): the fil
 php artisan mongo-sync:check-config
 ```
 
-No arguments or options. For every discovered class with `getMongoRelation()` it checks each relationship: `type` is one of `EmbedsOne`, `EmbedsMany`, `HasOne`, `HasMany`; `model` is an existing class; with a target (`has-target` not `false`), `modelTarget`, `methodOnTarget` and `modelOnTarget` are present and `modelTarget` exists. It does not check the relation methods nor referenced-relationship keys (those are checked when a write runs).
+No arguments or options. For every discovered class with `getMongoRelation()` it checks each relationship: `type` is one of `EmbedsOne`, `EmbedsMany`, `HasOne`, `HasMany`; `model` is an existing class; with a target (`has-target` not `false`), `modelTarget`, `methodOnTarget` and `modelOnTarget` are present and `modelTarget` exists. It does **not** check: `typeOnTarget`, the referenced keys (`foreignKey`, `localKey`, `onParentDelete`, `clientIds`), whether `methodOnTarget` exists on the target, or whether the relation methods (`tags()`, `books()`) exist and match the declaration. Those are checked when a write runs, so a clean `check-config` does not prove a relationship can be written.
 
 Exit codes: `0` all valid; `1` an invalid relationship, a model that cannot be instantiated, or a missing / unreadable `model_path`. Use it as a CI step.
 
@@ -1446,7 +1456,11 @@ php artisan mongo-sync:sync-collection "App\Models\Post"
 | --- | --- |
 | `model` | the fully qualified class name of an instantiable Eloquent model |
 
-Reads every document of the model in chunks of 100 and, for each relationship with a target, dispatches `SyncTargetJob::dispatchFor($document, $method, $relation, <current references>, [])` on `queue_connection` / `queue_name`, **whatever `use_background_sync` says**. Each job rewrites the copy of the document on the targets it references; it does not clean targets that the document no longer references (use `mongo-sync:analyse` for those). A worker must run (or the queue driver must be `sync`).
+Reads every document of the model in chunks of 100 and, for each relationship with a target, dispatches `SyncTargetJob::dispatchFor($document, $method, $relation, <current references>, [])` on `queue_connection` / `queue_name`, **whatever `use_background_sync` says**. Current behaviour, to know before running it:
+
+- each job only adds or rewrites (upserts) the copy of the document on the targets it currently references; it removes nothing, so copies left on targets the document no longer references stay (find them with `mongo-sync:analyse`);
+- a relationship counts as "with a target" unless it declares `'has-target' => false`, so a `HasOne` / `HasMany` relationship that omits that key also gets a job, and that job fails in the worker because the relationship has no `modelTarget`: declare `'has-target' => false` on referenced relationships, as [referenced-relationships.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/referenced-relationships.md#declaration) shows;
+- a worker must run (or the queue driver must be `sync`), even in synchronous mode.
 
 Exit codes: `0` after dispatching; `1` when the class does not exist or is not an instantiable Eloquent model (checked before anything is read).
 
@@ -1728,7 +1742,7 @@ Start with two commands: `php artisan mongo-sync:check-config` (configuration) a
 | Check | Fix |
 | --- | --- |
 | The write used `save()` / `update()` / a raw query, not a `*WithSync` method | In synchronous mode only `storeWithSync()` / `updateWithSync()` / `destroyWithSync()` sync targets. |
-| `MONGO_AUTO_SYNC_BACKGROUND_SYNC=true` and no worker runs, or it listens on another connection / queue | Run `php artisan queue:work <queue_connection> --queue=<queue_name>` ([queue-workers.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/queue-workers.md)); look at `failed_jobs`. |
+| `MONGO_AUTO_SYNC_BACKGROUND_SYNC=true` and no worker runs, or it listens on another connection / queue | Run `php artisan queue:work <queue_connection> --queue=<queue_name>` ([queue-workers.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/queue-workers.md)); look at `failed_jobs`. With `MONGO_AUTO_SYNC_QUEUE_NAME` unset the jobs go to the connection's default queue, not to a queue named after the package. |
 | The relationship has `'has-target' => false`, or lacks `modelTarget` / `methodOnTarget` / `modelOnTarget` | `mongo-sync:check-config`. |
 | The call ran with `['sync_targets' => false]`, `withoutTargetSync()` or `destroyWithSync(false)` | Intended: re-sync with `mongo-sync:sync-collection`. |
 | The target is outside its model's global scopes (another tenant, soft-deleted) | Intended: such targets are never written. |
@@ -1742,6 +1756,9 @@ Start with two commands: `php artisan mongo-sync:check-config` (configuration) a
 - Background mode: the job has not run yet (eventual consistency), or two jobs of the same source ran concurrently and the older copy won. Re-sync: `mongo-sync:sync-collection`.
 - A non-editable field (`is-editable => false`) is copied from the stored source, not from the request.
 - `target_additional_data` overrides the copied value: check what your call passes for `modelOnTarget`.
+- An `EmbedsOne` inverse still shows a source deleted or unlinked on the synchronous path (known limitation).
+
+Find the stale or missing copies with `php artisan mongo-sync:analyse` (read only), then repair the missing back references with `mongo-sync:analyse --fix` (it queues the jobs: a worker must run) or rewrite every copy of a model with `mongo-sync:sync-collection` ([console-commands.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/console-commands.md)). `analyse` does not compare copied values, so a copy with an old value is repaired by `sync-collection` or by the next `updateWithSync()` of its source.
 
 ## Exceptions on write
 
@@ -1750,7 +1767,7 @@ Start with two commands: `php artisan mongo-sync:check-config` (configuration) a
 | `Missing relationship '<method>' in the request.` | Full requests need every relationship key: send `null` / `""` / `"[]"`, use `['request_type' => 'partial']`, or set `missing_relationships` to `keep` ([embedded-relationships.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/embedded-relationships.md#full-and-partial-requests)). |
 | `Error - '<key>' attribute not found in the request.` | A full request misses an item, or a nested relationship key `<method>-<nested>-<index>`. |
 | `Error - <key> attribute not found in relationship '<method>' of <class>.` | Each object of a relationship payload must hold every item of the mini model, `ref_id` included. |
-| `Invalid payload for relationship '<method>': expected a JSON string ...` | Encode the relationship: `json_encode([...])`. |
+| `Invalid payload for relationship '<method>': expected a JSON string ...` | The relationship was sent as a PHP array or a JSON body object instead of a JSON **string**. Encode it: `json_encode([...])`. |
 | `Invalid JSON in relationship ...` | The string is not JSON; `"0"` and `"false"` are rejected since 4.0. |
 | `modelOnTarget not found on relationship <method> ...` | A relationship with a target (the default) needs `modelOnTarget`; referenced relationships need `'has-target' => false`. |
 | `The query of '<target>' cannot filter a write ...` | A global scope of the target model uses `groupBy` / aggregation: remove it from the target model. |
@@ -2124,7 +2141,7 @@ File: `UPGRADE-4.0.md` (https://github.com/offline-agency/laravel-mongo-auto-syn
 The Laravel floor is the first release of each line without the advisory CVE-2026-102279, and `mongodb/mongodb` 2.4.2 the first without CVE-2026-88023: Composer refuses the older versions.
 
 ```bash
-composer require offline-agency/laravel-mongo-auto-sync:^4.0
+composer require offline-agency/laravel-mongo-auto-sync:^4.1
 ```
 
 ## 1. MongoDB driver and namespaces
@@ -2417,7 +2434,13 @@ File: `CHANGELOG.md` (https://github.com/offline-agency/laravel-mongo-auto-sync/
 All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [4.1.0] - Unreleased
+## [Unreleased]
+
+### Documentation
+- README rewritten for 4.x; new 4.x guides (inverse embedded relationship sync, queued sync, denormalized read models, EmbedsOne / EmbedsMany propagation, FAQ, alternatives) whose examples are executed by `tests/Docs`.
+- Documentation checks (`composer docs:check`), `llms.txt` / `llms-full.txt` (`composer docs:llms`), and a weekly external link check.
+
+## [4.1.0] - 2026-12-12
 
 Closes the gaps found in the review of 4.0. See [UPGRADE-4.1.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/UPGRADE-4.1.md) for the migration notes.
 
@@ -2606,29 +2629,45 @@ File: `BENCHMARK.md` (https://github.com/offline-agency/laravel-mongo-auto-sync/
 
 # Benchmarks
 
-You can use the provided command to benchmark your MongoDB models.
+Two different tools carry the word "benchmark". Only the first one compares storage designs.
+
+| Tool | What it answers | Where |
+| --- | --- | --- |
+| `php artisan blog:benchmark` | How a blog (posts, categories, tags, users) behaves when stored five different ways: MySQL with Eloquent, MongoDB with referenced documents, MongoDB with this package (synchronous and background sync), and MongoDB with hand-written denormalization | the demo application [laravel-mongodb-blog](https://github.com/offline-agency/laravel-mongodb-blog) |
+| `php artisan mongo-sync:benchmark` | A CRUD diagnostic of one of **your** models on **your** server: timings of plain insert, read, update and delete of empty documents | this package ([console-commands.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/console-commands.md#mongo-syncbenchmark)) |
+
+## Comparative benchmark (MySQL vs MongoDB designs)
+
+The comparison runs in [laravel-mongodb-blog](https://github.com/offline-agency/laravel-mongodb-blog), so that every design stores the same data and answers the same pages. Embedding trades write cost for read cost; the benchmark measures both sides instead of assuming either.
+
+A result is published here only if its run follows these rules:
+
+- the same data set, the same scenarios and the same hardware for every design;
+- MySQL gets the indexes a normal Eloquent application would have (foreign keys and the columns used in `where` / `orderBy`); MongoDB gets the equivalent indexes, `ref_id` of the embedded copies included;
+- warm-up iterations are discarded; each scenario reports the distribution, not a single run;
+- background sync is measured twice: the request alone, and the request plus the queue worker until the copies are consistent;
+- the environment (versions, server topology, hardware) is recorded with every result.
+
+<!-- benchmark-results:start -->
+Benchmark results pending: run `php artisan blog:benchmark` in laravel-mongodb-blog and commit the JSON result under docs/benchmarks/.
+<!-- benchmark-results:end -->
+
+Results are published only from committed JSON files under `docs/benchmarks/` (schema, generation time, environment, scenarios): `tests/Docs/BenchmarkResultsTest.php` rejects any latency figure in the documentation that does not come from such a file.
+
+### Reproduce it
+
+1. Clone [laravel-mongodb-blog](https://github.com/offline-agency/laravel-mongodb-blog) and follow its README to start MySQL, MongoDB and a queue worker.
+2. Seed the data set and run `php artisan blog:benchmark` (its README lists the scenarios and options).
+3. Keep the JSON it writes together with the environment description; compare designs only within the same run.
+
+## `mongo-sync:benchmark`: a diagnostic, not a comparison
 
 ```bash
 php artisan mongo-sync:benchmark "App\Models\Article" 1000
 ```
 
-It creates `count` documents with `save()`, reads, touches and deletes only those, and removes them at the end (also when an operation fails); existing documents are never read or changed. Since 4.1 its documents are identified by the exact `_id` of its successful insert commands: reads use the model's query plus that `_id`, the update and delete of an `MDModel` are pinned to it, and the final cleanup deletes by that `_id` only. Only the document each `save()` inserted counts: a document that a model listener or observer inserts into the same collection is never read, written or removed. Inside an active MongoDB transaction the final cleanup runs in the transaction's session. On a `SoftDeletes` model the measured delete is the model's own soft delete, and the final cleanup physically removes the inserted documents (trashed ones included). The model must be stored in MongoDB and keyed by its document `_id` (`id` / `_id`): a model keyed by another field (for example a code that repeats across tenants) is refused with exit code 1, because its own update and delete select by that key. On a connection with a table `prefix` the documents are recorded on the prefixed collection. If the run cannot record the `_id` of every document it saved, it exits with code 1, reports no benchmark and names the collection where the unidentified documents are left. It runs only in the `local` and `testing` environments unless `--force` is passed.
+It creates `count` **empty** documents with `save()`, reads, touches and deletes only those, and removes them at the end (also when an operation fails). It does not call `storeWithSync()` / `updateWithSync()` / `destroyWithSync()` and writes no relationship, so it does **not** measure target sync, and the reported read time is the total of the chunked reads divided by `count`. Use it to spot a slow server, connection or model listener, not to compare designs.
 
-## Comparison MongoDB vs MySQL
+Safety: existing documents are never read or changed. Its documents are identified by the exact `_id` of its successful insert commands: reads use the model's query plus that `_id`, the update and delete of an `MDModel` are pinned to it, and the final cleanup deletes by that `_id` only. A document that a model listener or observer inserts into the same collection is never read, written or removed. Inside an active MongoDB transaction the final cleanup runs in the transaction's session. On a `SoftDeletes` model the measured delete is the model's own soft delete, and the final cleanup physically removes the inserted documents (trashed ones included). The model must be stored in MongoDB and keyed by its document `_id` (`id` / `_id`): a model keyed by another field is refused with exit code 1. On a connection with a table `prefix` the documents are recorded on the prefixed collection. If the run cannot record the `_id` of every document it saved, it exits with code 1, reports no benchmark and names the collection where the unidentified documents are left. It runs only in the `local` and `testing` environments unless `--force` is passed.
 
-This section is a placeholder for your own benchmark results.
-
-| Operation | MongoDB (ms) | MySQL (ms) | Notes |
-|-----------|--------------|------------|-------|
-| Insert    |              |            |       |
-| Read      |              |            |       |
-| Update    |              |            |       |
-| Delete    |              |            |       |
-
-## Examples
-
-### Write Heavy
-MongoDB tends to be faster for write-heavy operations involving nested documents due to denormalization (single document write vs multiple table inserts).
-
-### Read Heavy
-Reads are extremely fast in MongoDB when fetching a document with all its related data embedded (no joins).
+Guidance on the cost of sync for your own models (fan-out, document size, indexes): [docs/4.x/performance.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/performance.md).
