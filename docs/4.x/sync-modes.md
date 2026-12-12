@@ -30,16 +30,30 @@ Switching mode needs no data migration: both modes store the same documents. Whe
 ## Background mode in detail
 
 - The observer (registered on every `MDModel` when it boots) reacts to `saved` and `deleted`. For each relationship with a target it compares the stored references before and after the save and dispatches `SyncTargetJob::dispatchFor($source, $method, $relation, $currentTargetIds, $removedTargetIds)` on `queue_connection` / `queue_name`.
-- `storeWithSync()` / `updateWithSync()` run inside `withCoalescedTargetSync()`: whatever the number of saves inside the call, one job per relationship carries the final references and every reference left on the way. Group your own saves the same way:
+- `storeWithSync()` / `updateWithSync()` run inside `withCoalescedTargetSync()`: whatever the number of saves inside the call, one job per relationship carries the final references and every reference left on the way. Group your own saves the same way. Without it, each plain `save()` queues its own job:
 
   ```php
   $copy = fn (Tag $tag) => ['ref_id' => (string) $tag->id, 'name' => $tag->name, 'slug' => $tag->slug];
 
-  $post->withCoalescedTargetSync(function (Post $post) use ($copy, $first, $second) {
-      $post->tags = [$copy($first)];  $post->save();
-      $post->tags = [$copy($second)]; $post->save();
-  });   // one job for 'tags': the final tag to fill, the earlier ones to clean
+  // before: two saves, two jobs for 'tags'
+  $post->tags = [$copy($first)];
+  $post->save();                  // job 1: add the post to $first
+  $post->tags = [$copy($second)];
+  $post->save();                  // job 2: remove the post from $first, add it to $second
   ```
+
+  With coalescing the same saves queue one job, dispatched when the callback returns:
+
+  ```php
+  $post->withCoalescedTargetSync(function (Post $post) use ($copy, $first, $second) {
+      $post->tags = [$copy($first)];
+      $post->save();
+      $post->tags = [$copy($second)];
+      $post->save();
+  });                             // one job for 'tags': add the post to $second, clean $first
+  ```
+
+  Both versions end with the same documents (each job rebuilds the copy from the stored post); coalescing saves the queue round trips and the intermediate writes.
 
 - The job payload holds ids, the four relation keys it reads (`modelTarget`, `methodOnTarget`, `modelOnTarget`, `typeOnTarget`), the mini model's `target_additional_data` values and the database context (`SyncContext`): no request data, no serialised model.
 - A call that changes only `target_additional_data` (no field, no reference) dispatches no job: the override reaches the targets with the next change of the source.
