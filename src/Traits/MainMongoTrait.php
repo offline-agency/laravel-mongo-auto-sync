@@ -16,6 +16,7 @@ use OfflineAgency\MongoAutoSync\Exceptions\InvalidConfigurationException;
 use OfflineAgency\MongoAutoSync\Exceptions\InvalidRequestException;
 use OfflineAgency\MongoAutoSync\Exceptions\MongoAutoSyncException;
 use OfflineAgency\MongoAutoSync\Helpers\SyncHelper;
+use OfflineAgency\MongoAutoSync\Helpers\SyncLimits;
 use OfflineAgency\MongoAutoSync\Http\Models\MDModel;
 use OfflineAgency\MongoAutoSync\Jobs\SyncTargetJob;
 use OfflineAgency\MongoAutoSync\Observers\MongoAutoSyncObserver;
@@ -609,18 +610,44 @@ trait MainMongoTrait
                 if (! $partial && ! $this->keepsMissingRelationshipsByConfig()) {
                     throw new InvalidRequestException("Missing relationship '{$method}' in the request.");
                 }
+                // a relationship with a target the request omits refreshes the copies on its stored targets
+                $this->assertTargetsPerWrite($method, $relation, SyncHelper::refIds($this->getRawOriginal($method)));
 
                 continue;
             }
             $value = $request->input($method);
             SyncHelper::assertSafeRefIds($method, $value, SyncHelper::idKeysFor($relation['type'] ?? null));
             $documents = $value === null ? [] : SyncHelper::payloadDocuments($method, $value);
+            SyncLimits::assertRelationshipItems($method, count($documents));
+            $this->assertTargetsPerWrite($method, $relation, SyncHelper::refIds($documents));
             $this->validateEmbeddedRelationshipKeys($request, $method, $relation, $documents);
             if (SyncHelper::is_HM($type) || SyncHelper::is_HO($type)) {
                 // reads only: ownership, writable fields, ids and cardinality are checked before anything is written
                 ReferencedWritePlanner::plan($this, $method, $relation, $documents, withDeletes: false);
             }
         }
+    }
+
+    /**
+     * The max_targets_per_write limit (opt-in) for the copies an embedded relationship with a target writes: on the
+     * distinct targets that receive the copy, when this operation syncs its targets.
+     *
+     * @param  array<string, mixed>  $relation
+     * @param  list<int|string>  $refIds
+     *
+     * @throws InvalidConfigurationException
+     * @throws InvalidRequestException
+     */
+    private function assertTargetsPerWrite(string $method, array $relation, array $refIds): void
+    {
+        $type = $relation['type'] ?? null;
+        if (! SyncHelper::hasTarget($relation) || (! SyncHelper::is_EO($type) && ! SyncHelper::is_EM($type))) {
+            return;
+        }
+        if (! $this->targetSyncEnabled() || ($this->getOptions()['sync_targets'] ?? true) === false) {
+            return;
+        }
+        SyncLimits::assertTargetsPerWrite(static::class, $method, count($refIds));
     }
 
     /**
@@ -923,7 +950,9 @@ trait MainMongoTrait
                 // the documents of a nested relationship are checked like the top-level ones
                 $value = $request->input($key);
                 SyncHelper::assertSafeRefIds($key, $value);
-                $this->validateEmbeddedRelationshipKeys($request, $nested, $nestedRelation, $value === null ? [] : SyncHelper::payloadDocuments($key, $value));
+                $nestedDocuments = $value === null ? [] : SyncHelper::payloadDocuments($key, $value);
+                SyncLimits::assertRelationshipItems($key, count($nestedDocuments));
+                $this->validateEmbeddedRelationshipKeys($request, $nested, $nestedRelation, $nestedDocuments);
             }
         }
     }

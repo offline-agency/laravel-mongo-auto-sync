@@ -50,6 +50,7 @@ Each of these pages contains an example that `tests/Docs/ExamplesTest.php` runs 
 | [Performance tuning](performance.md) | Cost model of a sync, fan-out, document size, indexes, chunking |
 | [Console commands](console-commands.md) | Every Artisan command of the package: signature, options, exit codes |
 | [Troubleshooting](troubleshooting.md) | Symptoms, causes and fixes |
+| [Operations runbook](operations.md) (Unreleased) | Growth limits, `mongo-sync:analyse --deep` / `--dry-run` / JSON, repair, exit codes |
 
 ## Reference
 
@@ -60,6 +61,7 @@ Each of these pages contains an example that `tests/Docs/ExamplesTest.php` runs 
 | [Security and data integrity](security.md) | What the package validates, what it leaves to your application, safe operation of workers and console commands |
 | [Known limitations](known-limitations.md) | Consolidated known issues of 4.0 and 4.1 |
 | [Compatibility](compatibility.md) | Supported PHP, Laravel, laravel-mongodb, ext-mongodb and MongoDB versions |
+| [Native interoperability](native-interoperability.md) (Unreleased) | Embedded relations compared with the native laravel-mongodb ones: supported and unsupported APIs |
 
 Topic pages kept at their historical location (linked from the CHANGELOG and the upgrade guides):
 

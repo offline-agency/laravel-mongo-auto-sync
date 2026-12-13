@@ -39,7 +39,7 @@ final class TargetReader
     /** Why every reference is read on its own, or null when the targets are read in batches. */
     public readonly ?string $fallbackReason;
 
-    /** @var array<string, list<array{sources: array<string, true>, first: int|string|null, key: string}>> targets by the key of their stored _id */
+    /** @var array<string, list<array{sources: array<string, list<array<array-key, mixed>>>, first: int|string|null, key: string}>> targets by the key of their stored _id, with the copies of the sources of the page */
     private array $targets = [];
 
     /** @var array<string, int> the chunk of each prefetched reference, by SyncHelper::idKey() */
@@ -86,9 +86,10 @@ final class TargetReader
 
                     continue;
                 }
-                $backReferences = SyncHelper::refIds(Arr::get($attributes, $this->methodOnTarget));
+                $value = Arr::get($attributes, $this->methodOnTarget);
+                $backReferences = SyncHelper::refIds($value);
                 $this->targets[$key][] = [
-                    'sources' => array_intersect_key(array_fill_keys(array_map(SyncHelper::idKey(...), $backReferences), true), $sources),
+                    'sources' => array_intersect_key(self::copiesBySource($value), $sources),
                     'first' => $backReferences[0] ?? null,
                     'key' => $key,
                 ];
@@ -105,12 +106,26 @@ final class TargetReader
      */
     public function lookup(int|string $refId, int|string $sourceKey): ?array
     {
+        $target = $this->lookupWithCopies($refId, $sourceKey);
+
+        return $target === null ? null : [$target[0], $target[1], $target[2]];
+    }
+
+    /**
+     * lookup() with the copies of the source the target holds, as read (mongo-sync:analyse --deep).
+     *
+     * @return array{0: bool, 1: int|string|null, 2: string, 3: list<array<array-key, mixed>>}|null
+     */
+    public function lookupWithCopies(int|string $refId, int|string $sourceKey): ?array
+    {
         $matches = [];
         foreach (SyncHelper::idVariants($refId) as $variant) {
             array_push($matches, ...($this->targets[self::storedIdKey($variant) ?? ''] ?? []));
         }
         if (count($matches) === 1) {
-            return [isset($matches[0]['sources'][SyncHelper::idKey($sourceKey)]), $matches[0]['first'], $matches[0]['key']];
+            $copies = $matches[0]['sources'][SyncHelper::idKey($sourceKey)] ?? null;
+
+            return [$copies !== null, $matches[0]['first'], $matches[0]['key'], $copies ?? []];
         }
         $chunk = $this->chunkOf[SyncHelper::idKey($refId)] ?? null;
         if ($matches === [] && $chunk !== null && ! isset($this->unindexedChunks[$chunk])) {
@@ -124,7 +139,7 @@ final class TargetReader
     /**
      * The per-reference read.
      *
-     * @return array{0: bool, 1: int|string|null, 2: string}|null
+     * @return array{0: bool, 1: int|string|null, 2: string, 3: list<array<array-key, mixed>>}|null
      */
     private function readOne(int|string $refId, int|string $sourceKey): ?array
     {
@@ -133,12 +148,38 @@ final class TargetReader
             return null;
         }
         $attributes = $target->getAttributes();
-        $backReferences = SyncHelper::refIds(Arr::get($attributes, $this->methodOnTarget));
+        $value = Arr::get($attributes, $this->methodOnTarget);
+        $backReferences = SyncHelper::refIds($value);
         // a projection of the scope may leave out the _id: the reference then stands for the document
         $key = self::storedIdKey($attributes[$target->getKeyName()] ?? null) ?? 'ref:'.SyncHelper::idKey($refId);
 
         // compared with the type of the key: the integer 123 and the string "123" are two sources
-        return [SyncHelper::intersectIds([$sourceKey], $backReferences) !== [], $backReferences[0] ?? null, $key];
+        $copies = self::copiesBySource($value)[SyncHelper::idKey($sourceKey)] ?? null;
+
+        return [$copies !== null, $backReferences[0] ?? null, $key, $copies ?? []];
+    }
+
+    /**
+     * The copies an embedded value holds (an EmbedsOne document or an EmbedsMany list, as stored arrays), by SyncHelper::idKey() of
+     * their ref_id (an ObjectId as its hexadecimal string, an integer as an integer).
+     *
+     * @return array<string, list<array<array-key, mixed>>>
+     */
+    public static function copiesBySource(mixed $value): array
+    {
+        if (! is_array($value)) {
+            return [];
+        }
+        $items = array_key_exists('ref_id', $value) ? [$value] : $value;
+        $copies = [];
+        foreach ($items as $item) {
+            $refId = is_array($item) ? SyncHelper::refIds([$item]) : [];
+            if (is_array($item) && $refId !== []) {
+                $copies[SyncHelper::idKey($refId[0])][] = $item;
+            }
+        }
+
+        return $copies;
     }
 
     /**

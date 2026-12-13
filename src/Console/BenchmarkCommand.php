@@ -21,9 +21,16 @@ use function Termwind\render;
 class BenchmarkCommand extends Command
 {
     protected $signature = 'mongo-sync:benchmark {model} {count=100}
+        {--payload=0 : Bytes of filler text stored in each inserted document (benchmark_payload); 0 = only what the model sets on save()}
         {--force : Run outside the local and testing environments}';
 
-    protected $description = 'Benchmark MongoDB operations on documents created and removed by the command';
+    protected $description = 'CRUD diagnostic: time insert, batched read, update and delete of documents the command creates and removes (not a comparative benchmark)';
+
+    /** Where the reproducible comparative benchmark (MongoDB vs SQL, raw results) lives. */
+    public const COMPARATIVE_BENCHMARK = 'offline-agency/laravel-mongodb-blog';
+
+    /** Largest --payload: well below MongoDB's 16 MiB document limit. */
+    public const MAX_PAYLOAD = 1048576;
 
     public function handle(): int
     {
@@ -48,6 +55,13 @@ class BenchmarkCommand extends Command
 
             return self::FAILURE;
         }
+        $payload = $this->option('payload');
+        if (! is_string($payload) || ! ctype_digit($payload) || (int) $payload > self::MAX_PAYLOAD) {
+            $this->error('The --payload option must be a number of bytes between 0 and '.self::MAX_PAYLOAD.'.');
+
+            return self::FAILURE;
+        }
+        $payload = (int) $payload;
         if (! $this->laravel->environment(['local', 'testing']) && $this->option('force') !== true) {
             $this->error('The benchmark writes to the collection of '.$modelClass.': it runs only in the local and testing environments. Use --force to run it anyway.');
 
@@ -70,7 +84,14 @@ class BenchmarkCommand extends Command
             return self::FAILURE;
         }
 
-        render('<div class="px-1 bg-green-500 text-white">Starting Benchmark...</div>');
+        render('<div class="px-1 bg-green-500 text-white">Starting CRUD diagnostic...</div>');
+        $this->line(sprintf(
+            'CRUD diagnostic of %s: %d documents, %s. It times this application against this server; it is not a comparative benchmark (see %s).',
+            $modelClass,
+            $count,
+            $payload === 0 ? 'with only the fields the model sets on save() (no payload)' : "each with a {$payload}-byte benchmark_payload field",
+            self::COMPARATIVE_BENCHMARK,
+        ));
 
         $times = [];
         // Only the documents inserted by this run are read, updated and deleted: they are identified by the exact
@@ -87,9 +108,13 @@ class BenchmarkCommand extends Command
         try {
             $connection->getClient()?->addSubscriber($recorder);
             try {
-                $times['Insert'] = Benchmark::measure(function () use ($modelClass, $count, $recorder, &$saves) {
+                $filler = str_repeat('x', $payload);
+                $times['Insert'] = Benchmark::measure(function () use ($modelClass, $count, $recorder, &$saves, $filler) {
                     for ($i = 0; $i < $count; $i++) {
                         $item = new $modelClass;
+                        if ($filler !== '') {
+                            $item->setAttribute('benchmark_payload', $filler);
+                        }
                         $from = count($recorder->ids);
                         if ($item->save()) {
                             $saves[] = [$item, $from, count($recorder->ids)];
@@ -153,39 +178,51 @@ class BenchmarkCommand extends Command
             }
         }
 
+        $rows = self::rows($times, [
+            'Insert' => $count,
+            'Read' => count(array_chunk($ids, IdBatch::CHUNK_IDS)),
+            'Update' => count($items),
+            'Delete' => count($items),
+        ]);
+        $body = '';
+        foreach ($rows as [$operation, $operations, $total, $average]) {
+            $body .= '<tr><td>'.$operation.'</td><td>'.$operations.'</td><td>'.$total.'</td><td>'.($average ?? 'n/a').'</td></tr>';
+        }
         render('<table>
             <thead>
                 <tr>
                     <th>Operation</th>
-                    <th>Time (ms)</th>
-                    <th>Avg (ms)</th>
+                    <th>Operations</th>
+                    <th>Total (ms)</th>
+                    <th>Avg per operation (ms)</th>
                 </tr>
             </thead>
-            <tbody>
-                <tr>
-                    <td>Insert</td>
-                    <td>'.$times['Insert'].'</td>
-                    <td>'.($times['Insert'] / $count).'</td>
-                </tr>
-                <tr>
-                    <td>Read</td>
-                    <td>'.$times['Read'].'</td>
-                    <td>'.($times['Read'] / $count).'</td>
-                </tr>
-                <tr>
-                    <td>Update</td>
-                    <td>'.$times['Update'].'</td>
-                    <td>'.($times['Update'] / $count).'</td>
-                </tr>
-                <tr>
-                    <td>Delete</td>
-                    <td>'.$times['Delete'].'</td>
-                    <td>'.($times['Delete'] / $count).'</td>
-                </tr>
-            </tbody>
+            <tbody>'.$body.'</tbody>
         </table>');
+        $this->line('Read (batched): one query per chunk of up to '.IdBatch::CHUNK_IDS.' documents; its average is per query, not per document. Insert, Update and Delete: one operation per document.');
 
         return self::SUCCESS;
+    }
+
+    /**
+     * The rows of the report: the operation, the number of operations it timed, the total and the average per
+     * operation (null when nothing ran). Read is one query per chunk of up to IdBatch::CHUNK_IDS documents: its average
+     * is per query, not per document.
+     *
+     * @param  array<string, float>  $times  total milliseconds by operation
+     * @param  array<string, int>  $operations  operations timed, by operation
+     * @return list<array{0: string, 1: int, 2: float, 3: float|null}>
+     */
+    public static function rows(array $times, array $operations): array
+    {
+        $rows = [];
+        foreach ($operations as $operation => $count) {
+            $total = $times[$operation] ?? 0.0;
+            $label = $operation === 'Read' ? 'Read (batched)' : $operation;
+            $rows[] = [$label, $count, $total, $count > 0 ? $total / $count : null];
+        }
+
+        return $rows;
     }
 
     /**
