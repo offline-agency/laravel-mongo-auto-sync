@@ -11,11 +11,11 @@ Evidence: **REPRODUCED** (observed with a test or probe; probes kept outside the
 | C | P0 (F02) | Jobs ignore the data connection (tenants) | FIXED, merged into `develop` (in PR #40) | `feat/f02-sync-context` |
 | A | **P0 – blocker for releasing 4.0** | Referenced relationships ownership (#46) | FIXED and included in develop (#93, #99, #106) | `feat/46-safe-referenced-writes` |
 | D-adapter | P2 | Package embedded relations vs laravel-mongodb relations | REPRODUCED | `refactor/embedded-relations-upstream` |
-| G | P2 | Growth limits (payload, fan-out, document size) | STATIC | `feat/sync-limits` |
+| G | P2 | Growth limits (payload, fan-out, document size) | IMPLEMENTED (opt-in, Unreleased) | `feat/p2-limits-diagnostics` |
 | R3 | P2 | Embedded increment events | REPRODUCED | part of D-adapter |
 | R7 | P3 | Dead `$dates` configuration | STATIC | `chore/dates-casts` |
 | E | P3 | Disable target sync per operation (#45/#47) | IMPLEMENTED, merged into `develop` (#94) | `feat/45-target-sync-opt-out` |
-| F | P3 | Advanced analyser | STATIC | `feat/analyse-advanced` |
+| F | P3 | Advanced analyser | IMPLEMENTED (Unreleased) | `feat/p2-limits-diagnostics` |
 | H | P3 | Reproducible benchmark (#44) | STATIC | `docs/44-benchmark` |
 | I | P3 | PHP 8.3 (#82) | STATIC | maintainer decision |
 | D-coalescing | — | Coalescing A -> B -> C | REPRODUCED: no defect | none |
@@ -58,6 +58,8 @@ Evidence: **REPRODUCED** (observed with a test or probe; probes kept outside the
 
 ## G. Growth limits (P2)
 
+- **Status:** implemented as opt-in limits (`limits` configuration, `SyncLimitExceededException`, `tests/Limits/SyncLimitsTest.php`, [docs/4.x/operations.md](../4.x/operations.md#growth-limits)). The text below is the original analysis.
+
 - STATIC: no limit on the size of a relationship payload, on the number of targets per source (fan-out) or on the size of a target's embedded list; a target near 16 MB fails with a driver error.
 - Proposal: configurable limits checked before writing, with an explicit `InvalidRequestException`/job failure instead of silent truncation.
 
@@ -77,11 +79,13 @@ Evidence: **REPRODUCED** (observed with a test or probe; probes kept outside the
 
 ## F. Advanced analyser (P3)
 
+- **Status:** implemented: `--deep` (stale, duplicate, orphan), `--dry-run`, `--remove-orphans`, `--model` / `--ids` / `--limit`, `--format=json`, exit codes 2 and 3 (`tests/Console/AnalyseDiagnosticsTest.php`, [docs/4.x/operations.md](../4.x/operations.md#analyse-and-repair)). Authoritative side: the stored source for stale/duplicate/missing copies; orphan removal needs `--remove-orphans`. Checkpoints are not implemented. The text below is the original analysis.
+
 - Proposal: compare embedded values (stale copies), duplicates, malformed payloads, orphan copies on the target side, JSON output, model/relation filters and checkpoints. Before any new repair, define the authoritative side (source vs target) per relation.
 
 ## H. Benchmark (#44, P3)
 
-- Fixed (#105, `fix/benchmark-command-data-loss`; SoftDeletes leftovers fixed in 4.1.0, unreleased): `mongo-sync:benchmark` touched and deleted the first N documents of the collection, which could be existing data; it now works only on the documents it inserts, cleans up in `finally` and runs only in `local`/`testing` unless `--force`. Still open: run only on a dedicated database/collection, measure write response time and time to consistency separately (background sync), compare with MySQL on the same hardware, publish the reproducible script and raw results.
+- Fixed (#105, `fix/benchmark-command-data-loss`; SoftDeletes leftovers fixed in 4.1.0, unreleased): `mongo-sync:benchmark` touched and deleted the first N documents of the collection, which could be existing data; it now works only on the documents it inserts, cleans up in `finally` and runs only in `local`/`testing` unless `--force`. Unreleased: the command is labelled as a CRUD diagnostic, its batched read is averaged per query (it was divided by the number of documents) and `--payload` stores a filler field; the comparative benchmark lives in `offline-agency/laravel-mongodb-blog`. Still open: run only on a dedicated database/collection, measure write response time and time to consistency separately (background sync), compare with MySQL on the same hardware, publish the reproducible script and raw results.
 
 ## I. PHP 8.3 (#82, P3)
 

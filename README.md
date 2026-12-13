@@ -152,6 +152,7 @@ php artisan vendor:publish --provider="OfflineAgency\MongoAutoSync\MongoAutoSync
 | `missing_relationships` | `MONGO_AUTO_SYNC_MISSING_RELATIONSHIPS` | `throw` | A full request without a declared relationship: `throw` an `InvalidRequestException`, or `keep` the stored relationship. |
 | `clean_embeds_one_targets` (Unreleased) | `MONGO_AUTO_SYNC_CLEAN_EMBEDS_ONE_TARGETS` | `false` | `true`: the synchronous path also removes the source from the `EmbedsOne` targets it stops referencing and when it is deleted, as the background path does. |
 | `durable_sync`, `outbox.*` (Unreleased) | `MONGO_AUTO_SYNC_DURABLE_SYNC` | `false` | `'outbox'`: background sync records transactional outbox intents applied by `mongo-sync:outbox` (replica set); `'outbox_best_effort'` also on a standalone server, without atomicity ([durable background sync](docs/4.x/durable-sync.md)). |
+| `limits.*` (Unreleased) | | `null` (unlimited) | Opt-in growth limits checked before the first write ([operations runbook](docs/4.x/operations.md#growth-limits)). |
 | `change_streams.*` (Unreleased, experimental) | | no models | Allowlist and state collection of `mongo-sync:watch` ([change streams](docs/4.x/change-streams.md)). |
 | `logging` | `MONGO_AUTO_SYNC_LOGGING` | `false` | Log the sync calls at `debug` level (no request values). |
 | `context_resolver` | | `null` | A `SyncContextResolver` class for tenant databases selected at runtime ([multi-tenancy](docs/4.x/multi-tenancy.md)). |
@@ -449,9 +450,9 @@ The external site https://docs.offlineagency.com/laravel-mongo-auto-sync/ docume
 | Command | What it does |
 | --- | --- |
 | `php artisan mongo-sync:check-config` | Validates the `$mongoRelation` declarations (types, models, target keys). |
-| `php artisan mongo-sync:analyse [--fix]` | Finds references whose target does not embed the source back; `--fix` queues a `SyncTargetJob` for each. |
-| `php artisan mongo-sync:sync-collection "App\Models\Post"` | Queues a `SyncTargetJob` for every document of a model, in either sync mode (it adds and rewrites copies, it does not remove them). |
-| `php artisan mongo-sync:benchmark "App\Models\Post" 100 [--force]` | CRUD diagnostic: times insert, read, update and delete of temporary empty documents of a model. |
+| `php artisan mongo-sync:analyse [--fix] [--deep] [--dry-run] [--format=json]` | Finds references whose target does not embed the source back; `--fix` queues a `SyncTargetJob` for each. `--deep`, `--dry-run`, scope options and JSON output: Unreleased ([operations runbook](docs/4.x/operations.md)). |
+| `php artisan mongo-sync:sync-collection "App\Models\Post" [--dry-run]` | Queues a `SyncTargetJob` for every document of a model, in either sync mode (it adds and rewrites copies, it does not remove them). |
+| `php artisan mongo-sync:benchmark "App\Models\Post" 100 [--payload=1024] [--force]` | CRUD diagnostic: times insert, a batched read (averaged per query, Unreleased), update and delete of temporary documents of a model. |
 | `php artisan mongo-sync:outbox` (Unreleased) | Applies the outbox intents of [durable background sync](docs/4.x/durable-sync.md). |
 | `php artisan mongo-sync:watch` (Unreleased, experimental) | Syncs writes made outside the package from a change stream ([change streams](docs/4.x/change-streams.md)). |
 | `php artisan drop:collection Post [--force]` | Destroys every document of the model with `destroyWithSync()`. The argument is the model's class base name. |
@@ -459,7 +460,7 @@ The external site https://docs.offlineagency.com/laravel-mongo-auto-sync/ docume
 
 `mongo-sync:benchmark` and `drop:collection` run only in the `local` and `testing` environments unless `--force` is passed. Details and exit codes: [docs/4.x/console-commands.md](docs/4.x/console-commands.md).
 
-Package exceptions extend `MongoAutoSyncException`: `InvalidRequestException`, `InvalidConfigurationException`, `InvalidRelationshipException`, `ModelNotFoundException` (console commands only, not Eloquent's), `SyncContextException`, `ReferencedConflictException` and `ConstrainedWriteMissedException`; Unreleased: `DurableSyncException`, `ChangeStreamResyncRequiredException` ([error handling](docs/4.x/error-handling.md)).
+Package exceptions extend `MongoAutoSyncException`: `InvalidRequestException`, `InvalidConfigurationException`, `InvalidRelationshipException`, `ModelNotFoundException` (console commands only, not Eloquent's), `SyncContextException`, `ReferencedConflictException` and `ConstrainedWriteMissedException`; Unreleased: `DurableSyncException`, `SyncLimitExceededException`, `ChangeStreamResyncRequiredException` ([error handling](docs/4.x/error-handling.md)).
 
 ## Quality and support
 

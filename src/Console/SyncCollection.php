@@ -13,7 +13,8 @@ use ReflectionClass;
 
 class SyncCollection extends Command
 {
-    protected $signature = 'mongo-sync:sync-collection {model}';
+    protected $signature = 'mongo-sync:sync-collection {model}
+        {--dry-run : Count the SyncTargetJobs the command would dispatch, without dispatching them}';
 
     protected $description = 'Sync relationships for a collection';
 
@@ -38,14 +39,19 @@ class SyncCollection extends Command
         $count = $model->count();
         $bar = $this->output->createProgressBar($count);
 
-        $model::chunk(100, function ($items) use ($bar) {
+        $dryRun = $this->option('dry-run') === true;
+        $jobs = 0;
+        $model::chunk(100, function ($items) use ($bar, $dryRun, &$jobs) {
             foreach ($items as $item) {
                 if (method_exists($item, 'getMongoRelation')) {
                     /** @var MDModel $item */
                     $relations = $item->getMongoRelation();
                     foreach ($relations as $method => $relation) {
                         if (SyncHelper::hasTarget($relation)) {
-                            DurableSync::dispatchFor($item, $method, $relation, SyncHelper::refIds(Arr::get($item->getAttributes(), $method)), [], 'repair');
+                            $jobs++;
+                            if (! $dryRun) {
+                                DurableSync::dispatchFor($item, $method, $relation, SyncHelper::refIds(Arr::get($item->getAttributes(), $method)), [], 'repair');
+                            }
                         }
                     }
                 }
@@ -55,7 +61,7 @@ class SyncCollection extends Command
 
         $bar->finish();
         $this->newLine();
-        $this->info('Sync dispatching complete.');
+        $this->info($dryRun ? "Dry run: {$jobs} sync jobs would be dispatched; nothing was dispatched." : 'Sync dispatching complete.');
 
         return self::SUCCESS;
     }
