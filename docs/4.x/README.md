@@ -46,7 +46,7 @@ Each of these pages contains an example that `tests/Docs/ExamplesTest.php` runs 
 | --- | --- |
 | [Queue workers](queue-workers.md) | Running workers for `SyncTargetJob`, retries, failed jobs, deploys |
 | [Durable background sync](durable-sync.md) (Unreleased) | Opt-in transactional outbox: intents committed with the source write, the `mongo-sync:outbox` worker |
-| [Change streams](change-streams.md) (Unreleased, experimental) | `mongo-sync:watch`: syncing writes made outside the package, resume tokens, limits |
+| [Change streams](change-streams.md) (Unreleased) | `mongo-sync:watch`: syncing writes made outside the package, running it in production, guarantees and limits |
 | [Consistency model](consistency.md) | Idempotency, concurrency, stale writes, eventual consistency, job ordering |
 | [Performance tuning](performance.md) | Cost model of a sync, fan-out, document size, indexes, chunking |
 | [Console commands](console-commands.md) | Every Artisan command of the package: signature, options, exit codes |
@@ -96,7 +96,7 @@ These documents are designs pending approval. They describe possible future beha
 - [Durable delivery of target sync (F09)](../architecture/durable-sync-delivery.md): implemented as an opt-in outbox in the Unreleased version, see [durable-sync.md](durable-sync.md)
 - [Recursive target synchronisation (F10)](../architecture/recursive-target-sync.md)
 - [Projection registry and services (F11)](../architecture/projection-services.md)
-- [External-write change-stream adapter (F22)](../architecture/change-stream-adapter.md): implemented as an experimental proof of concept in the Unreleased version, see [change-streams.md](change-streams.md)
+- [External-write change-stream adapter (F22)](../architecture/change-stream-adapter.md): implemented in the Unreleased version as `mongo-sync:watch`, see [change-streams.md](change-streams.md).
 - [Geospatial utilities (proposal)](../proposals/geospatial-utilities.md)
 
 ## Maintainer handoff

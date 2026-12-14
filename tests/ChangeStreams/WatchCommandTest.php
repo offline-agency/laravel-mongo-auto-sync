@@ -1,15 +1,24 @@
 <?php
 
+use Illuminate\Console\Signals;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Sleep;
 use MongoDB\BSON\ObjectId;
+use MongoDB\BSON\Timestamp;
+use MongoDB\BSON\UTCDateTime;
 use MongoDB\Collection;
+use MongoDB\Driver\Exception\ConnectionTimeoutException;
 use MongoDB\Driver\Exception\ServerException;
+use OfflineAgency\MongoAutoSync\ChangeStreams\ChangeEventFailed;
 use OfflineAgency\MongoAutoSync\ChangeStreams\ChangeEventSynced;
 use OfflineAgency\MongoAutoSync\ChangeStreams\ChangeStreamOpener;
+use OfflineAgency\MongoAutoSync\ChangeStreams\ChangeStreamReconnecting;
 use OfflineAgency\MongoAutoSync\Console\WatchChangeStreams;
 use Tests\ChangeStreamFixtures\CsOther;
+use Tests\ChangeStreamFixtures\CsParent;
 use Tests\ChangeStreamFixtures\CsPlain;
 use Tests\ChangeStreamFixtures\CsSource;
 use Tests\ChangeStreamFixtures\CsSourceTwin;
@@ -19,9 +28,12 @@ use Tests\ChangeStreamFixtures\FakeOpener;
 use Tests\Context\TestTenantResolver;
 
 /*
- * F22 (experimental): mongo-sync:watch turns writes made outside the package (raw driver writes) into target sync
- * through a change stream. The "replica set" tests use a real stream (skipped on a standalone server); the "fake
- * stream" tests feed the adapter events of the shape the server sends, so its logic runs on any topology.
+ * F22: mongo-sync:watch turns writes made outside the package (raw driver writes) into target sync through a change
+ * stream. The "replica set" tests use a real stream (skipped on a standalone server); the "fake stream" tests feed
+ * the adapter events of the shape the stream pipeline sends, so its logic runs on any topology.
+ *
+ * Every external write of a source comes back on a real stream with a second event: the revision the adapter gives
+ * the source (skipped). A run that must process a write and its revision uses --max-events=2.
  */
 
 const CS_TYPEMAP = ['typeMap' => ['root' => 'array', 'document' => 'array', 'array' => 'array']];
@@ -102,9 +114,9 @@ function csCopies(ObjectId $target): array
     return array_map(fn (array $copy) => array_diff_key($copy, ['updated_at' => 1, 'created_at' => 1]), csDoc('cs_targets', $target)['sources'] ?? []);
 }
 
-function csEnablePreImages(string $collection): void
+function csEnablePreImages(string $collection, bool $enabled = true): void
 {
-    DB::connection('mongodb')->getDatabase()->command(['collMod' => $collection, 'changeStreamPreAndPostImages' => ['enabled' => true]]);
+    DB::connection('mongodb')->getDatabase()->command(['collMod' => $collection, 'changeStreamPreAndPostImages' => ['enabled' => $enabled]]);
 }
 
 /**
@@ -145,14 +157,18 @@ function csCheckpoint(string $name = 'default'): ?array
 }
 
 beforeEach(function () {
-    foreach (['cs_sources', 'cs_targets', 'cs_plain', 'mongo_sync_stream_state'] as $collection) {
+    foreach (['cs_sources', 'cs_targets', 'cs_plain', 'cs_parents', 'mongo_sync_stream_state', 'mongo_sync_stream_failures'] as $collection) {
         csCollection($collection)->drop();
     }
     foreach (['cs_sources', 'cs_targets', 'cs_plain'] as $collection) {
         DB::connection('mongodb')->getDatabase()->createCollection($collection);
     }
+    // the sources with relationships (CsTarget is the source of 'owner')
+    csEnablePreImages('cs_sources');
+    csEnablePreImages('cs_targets');
     config()->set('laravel-mongo-auto-sync.use_background_sync', false);
     config()->set('laravel-mongo-auto-sync.change_streams', ['models' => [], 'state_collection' => 'mongo_sync_stream_state']);
+    Sleep::fake();
 });
 
 describe('replica set', function () {
@@ -170,12 +186,15 @@ describe('replica set', function () {
             ->and(csCopies($target))->toBe([['ref_id' => (string) $source, 'name' => 'Raw']]);
 
         csCollection('cs_sources')->updateOne(['_id' => $source], ['$set' => ['name' => 'Renamed']]);
-        expect(csWatch(['--max-events' => 1, '--timeout' => 10])[0])->toBe(0)
-            ->and(csCopies($target))->toBe([['ref_id' => (string) $source, 'name' => 'Renamed']]);
+        // the revision given to the insert (skipped), then the update
+        [$exit, $output] = csWatch(['--max-events' => 2, '--timeout' => 10]);
+        expect($exit)->toBe(0, $output)
+            ->and($output)->toContain("Skipped the update of cs_sources {$source}: only fields written by the sync changed.")
+            ->and(csCopies($target))->toBe([['ref_id' => (string) $source, 'name' => 'Renamed']])
+            ->and(csDoc('cs_sources', $source)['_sync_revision'])->toBe(2);
     });
 
     it('cleans the targets a replace or a delete leaves, from the pre-image', function () {
-        csEnablePreImages('cs_sources');
         $first = csInsertTarget();
         $second = csInsertTarget();
         $main = csInsertTarget();
@@ -186,22 +205,24 @@ describe('replica set', function () {
 
         // replace: moves from $first to $second, drops the EmbedsOne
         csCollection('cs_sources')->replaceOne(['_id' => $source], ['name' => 'Replaced', 'targets' => [['ref_id' => (string) $second, 'name' => 'T']], 'main' => null]);
-        expect(csWatch(['--max-events' => 1, '--timeout' => 10])[0])->toBe(0)
+        expect(csWatch(['--max-events' => 2, '--timeout' => 10])[0])->toBe(0)
             ->and(csCopies($first))->toBe([])
             ->and(csCopies($second))->toBe([['ref_id' => (string) $source, 'name' => 'Replaced']])
             ->and(csDoc('cs_targets', $main)['main_source'])->toBeNull();
 
         csCollection('cs_sources')->deleteOne(['_id' => $source]);
-        [$exit, $output] = csWatch(['--max-events' => 1, '--timeout' => 10]);
+        [$exit, $output] = csWatch(['--max-events' => 2, '--timeout' => 10]);
         expect($exit)->toBe(0)->and($output)->toContain("Synced the delete of cs_sources {$source}.")
             ->and(csCopies($second))->toBe([]);
     });
 
     it('stops with a resync request for a move or a delete without pre-images, without moving the checkpoint', function () {
+        csEnablePreImages('cs_sources', false);
+        config()->set('laravel-mongo-auto-sync.change_streams.check_pre_images', false);
         $first = csInsertTarget();
         csWatch(['--timeout' => 0]);
         $source = csRawSource([$first]);
-        csWatch(['--max-events' => 1, '--timeout' => 10]);
+        csWatch(['--max-events' => 2, '--timeout' => 10]);
         $checkpoint = csCheckpoint()['token'];
 
         csCollection('cs_sources')->updateOne(['_id' => $source], ['$set' => ['targets' => []]]);
@@ -271,7 +292,8 @@ describe('replica set', function () {
         [$exit, $output] = csWatch(['--max-events' => 1, '--timeout' => 10]);
         expect($exit)->toBe(0)->and($output)->toContain("Synced the insert of cs_sources {$source}.")
             ->and(csCheckpoint()['token'])->toBe($after)
-            ->and(array_diff_key(csDoc('cs_targets', $target), ['updated_at' => 1]))->toEqual(array_diff_key($stored, ['updated_at' => 1]))
+            // the same copy (the replayed event gave the source a newer revision: only the stamp moved)
+            ->and(array_diff_key(csDoc('cs_targets', $target), ['updated_at' => 1, '_sync_refs' => 1]))->toEqual(array_diff_key($stored, ['updated_at' => 1, '_sync_refs' => 1]))
             ->and(csCopies($target))->toBe([['ref_id' => (string) $source, 'name' => 'Raw']]);
     });
 
@@ -305,11 +327,11 @@ describe('replica set', function () {
         csWatch($options + ['--timeout' => 0]);
         $source = csRawSource([$target]);
 
-        // the insert of the source, then the update the sync made on the target
-        [$exit, $output] = csWatch($options + ['--max-events' => 2, '--timeout' => 10]);
+        // the insert of the source, the revision given to it, then the update the sync made on the target
+        [$exit, $output] = csWatch($options + ['--max-events' => 3, '--timeout' => 10]);
         expect($exit)->toBe(0, $output)
             ->and($output)->toContain("Skipped the update of cs_targets {$target}: only fields written by the sync changed.")
-            ->toContain('Processed 2 change events (1 skipped')
+            ->toContain('Processed 3 change events (2 skipped')
             ->and(csCopies($target))->toBe([['ref_id' => (string) $source, 'name' => 'Raw']]);
 
         // nothing else was written: no loop
@@ -468,10 +490,326 @@ it('rejects an invalid configuration before opening a stream', function (array $
     'not a model' => [['--model' => [stdClass::class]], 'stdClass is not a model extending MDModel'],
     'two connections' => [['--model' => [CsSource::class, CsOther::class]], "is not on the MongoDB connection 'mongodb'"],
     'shared collection' => [['--model' => [CsSource::class, CsSourceTwin::class]], 'share the collection cs_sources'],
-    'state collection' => [['--model' => [CsSource::class]], 'The state collection cs_sources cannot be watched', fn () => config()->set('laravel-mongo-auto-sync.change_streams.state_collection', 'cs_sources')],
+    'state collection' => [['--model' => [CsSource::class]], 'The collection cs_sources of mongo-sync:watch cannot be watched', fn () => config()->set('laravel-mongo-auto-sync.change_streams.state_collection', 'cs_sources')],
+    'failed collection' => [['--model' => [CsSource::class]], 'The collection cs_sources of mongo-sync:watch cannot be watched', fn () => config()->set('laravel-mongo-auto-sync.change_streams.failed_collection', 'cs_sources')],
+    'on_failure' => [['--model' => [CsSource::class]], "change_streams.on_failure must be 'stop' or 'dead_letter'", fn () => config()->set('laravel-mongo-auto-sync.change_streams.on_failure', 'ignore')],
+    'event_attempts' => [['--model' => [CsSource::class]], 'change_streams.event_attempts must be an integer of at least 1.', fn () => config()->set('laravel-mongo-auto-sync.change_streams.event_attempts', 0)],
+    'lease_seconds' => [['--model' => [CsSource::class]], 'change_streams.lease_seconds must be an integer of at least 3.', fn () => config()->set('laravel-mongo-auto-sync.change_streams.lease_seconds', '30')],
+    'reconnect_attempts' => [['--model' => [CsSource::class]], 'change_streams.reconnect_attempts must be an integer of at least 0 or null.', fn () => config()->set('laravel-mongo-auto-sync.change_streams.reconnect_attempts', -1)],
+    'memory' => [['--model' => [CsSource::class], '--memory' => '0'], '--max-events and --memory must be positive integers'],
     'tenant contexts' => [['--model' => [CsSource::class]], 'does not support a context_resolver', fn () => config()->set('laravel-mongo-auto-sync.context_resolver', TestTenantResolver::class)],
-    'max-events' => [['--model' => [CsSource::class], '--max-events' => '0'], '--max-events must be a positive integer'],
-    'max-events text' => [['--model' => [CsSource::class], '--max-events' => 'x'], '--max-events must be a positive integer'],
+    'max-events' => [['--model' => [CsSource::class], '--max-events' => '0'], '--max-events and --memory must be positive integers'],
+    'max-events text' => [['--model' => [CsSource::class], '--max-events' => 'x'], '--max-events and --memory must be positive integers'],
     'timeout' => [['--model' => [CsSource::class], '--timeout' => '-1'], '--timeout a number of seconds'],
     'timeout text' => [['--model' => [CsSource::class], '--timeout' => 'soon'], '--timeout a number of seconds'],
 ]);
+
+describe('external writes on a replica set', function () {
+    beforeEach(fn () => csNeedsReplicaSet());
+
+    it('gives an external replace the next revision, so its copy replaces the copy of the earlier state', function () {
+        $target = csInsertTarget();
+        csWatch(['--timeout' => 0]);
+        $source = csRawSource([$target], 'Raw');
+        csWatch(['--max-events' => 2, '--timeout' => 10]);
+        expect(csDoc('cs_sources', $source)['_sync_revision'])->toBe(1);
+
+        // a replacement without the bookkeeping fields: the copy on the same target must still move
+        csCollection('cs_sources')->replaceOne(['_id' => $source], ['name' => 'Replaced', 'targets' => [['ref_id' => (string) $target, 'name' => 'T']], 'main' => null]);
+        [$exit, $output] = csWatch(['--max-events' => 2, '--timeout' => 10]);
+        expect($exit)->toBe(0, $output)
+            ->and(csCopies($target))->toBe([['ref_id' => (string) $source, 'name' => 'Replaced']])
+            ->and(csDoc('cs_sources', $source)['_sync_revision'])->toBe(2)
+            ->and(csDoc('cs_sources', $source)['_sync_epoch'])->toBeString();
+    });
+
+    it('adds back a reference an external write removed then restored', function () {
+        $target = csInsertTarget();
+        csWatch(['--timeout' => 0]);
+        $source = csRawSource([$target]);
+        csWatch(['--max-events' => 2, '--timeout' => 10]);
+
+        csCollection('cs_sources')->updateOne(['_id' => $source], ['$set' => ['targets' => []]]);
+        csWatch(['--max-events' => 2, '--timeout' => 10]);
+        expect(csCopies($target))->toBe([]);
+
+        csCollection('cs_sources')->updateOne(['_id' => $source], ['$set' => ['targets' => [['ref_id' => (string) $target, 'name' => 'T']]]]);
+        [$exit, $output] = csWatch(['--max-events' => 2, '--timeout' => 10]);
+        expect($exit)->toBe(0, $output)
+            ->and(csCopies($target))->toBe([['ref_id' => (string) $source, 'name' => 'Raw']]);
+    });
+});
+
+describe('operations', function () {
+    it('syncs the writes made through the model without giving them another revision', function () {
+        $target = csInsertTarget();
+        $source = new ObjectId;
+        csCollection('cs_sources')->insertOne(['_id' => $source, 'name' => 'M', 'targets' => [['ref_id' => (string) $target, 'name' => 'T']], 'main' => null, '_sync_revision' => 5, '_sync_epoch' => 'e1']);
+        $before = ['_id' => $source, '_sync_revision' => 4, 'targets' => [['ref_id' => (string) $target]]];
+        csFake([
+            csEvent('insert', $source, ['fullDocument' => ['_sync_revision' => 5]]),
+            csEvent('update', $source, ['updateDescription' => ['updatedFields' => ['name' => true, '_sync_revision' => true]]]),
+            csEvent('replace', $source, ['fullDocument' => ['_sync_revision' => 5], 'fullDocumentBeforeChange' => $before]),
+        ]);
+
+        [$exit, $output] = csWatch(['--max-events' => 3]);
+        expect($exit)->toBe(0, $output)
+            ->and(csDoc('cs_sources', $source)['_sync_revision'])->toBe(5)
+            ->and(csCopies($target))->toBe([['ref_id' => (string) $source, 'name' => 'M']]);
+    });
+
+    it('leaves a source deleted before its event to the delete event', function () {
+        $missing = new ObjectId;
+        csFake([csEvent('insert', $missing)]);
+
+        [$exit, $output] = csWatch(['--max-events' => 1]);
+        expect($exit)->toBe(0, $output)->and($output)->toContain("Synced the insert of cs_sources {$missing}.")
+            ->and(csDoc('cs_sources', $missing))->toBeNull();
+    });
+
+    it('projects the events to the fields the sync reads', function () {
+        $opener = csFake([]);
+        csWatch(['--timeout' => 0]);
+
+        $project = $opener->pipeline[1]['$project'];
+        expect($project)->toHaveKeys(['documentKey', 'updateDescription.updatedFields', 'fullDocument._sync_revision', 'fullDocumentBeforeChange._sync_epoch', 'fullDocumentBeforeChange.targets.ref_id', 'fullDocumentBeforeChange.main.ref_id'])
+            ->not->toHaveKey('fullDocument')
+            ->and($opener->options['maxAwaitTimeMS'])->toBe(1000);
+    });
+
+    it('reads the changed field names of a real event through the projection', function () {
+        csNeedsReplicaSet();
+        $target = csInsertTarget();
+        csWatch(['--timeout' => 0]);
+        $source = csRawSource([$target]);
+        csWatch(['--max-events' => 2, '--timeout' => 10]);
+        Event::listen(ChangeEventSynced::class, function (ChangeEventSynced $synced) {
+            expect($synced->event['updateDescription']['updatedFields'])->toBe(['name' => true]);
+        });
+
+        csCollection('cs_sources')->updateOne(['_id' => $source], ['$set' => ['name' => str_repeat('x', 1000)]]);
+        expect(csWatch(['--max-events' => 1, '--timeout' => 10])[0])->toBe(0);
+    });
+
+    it('refuses to start without pre-images on a watched source with relationships', function () {
+        csEnablePreImages('cs_sources', false);
+        $opener = csFake([]);
+
+        [$exit, $output] = csWatch(['--timeout' => 0]);
+        expect($exit)->toBe(1)->and($output)->toContain('Pre-images are not enabled on cs_sources')->toContain('collMod: "cs_sources"')
+            ->and($opener->opened)->toBe(0);
+
+        config()->set('laravel-mongo-auto-sync.change_streams.check_pre_images', false);
+        expect(csWatch(['--timeout' => 0])[0])->toBe(0);
+    });
+
+    it('reports a watched collection that does not exist yet and the relationships it does not sync', function () {
+        csCollection('cs_targets')->drop();
+        csFake([]);
+
+        [$exit, $output] = csWatch(['--model' => [CsSource::class, CsTarget::class, CsParent::class], '--timeout' => 0]);
+        expect($exit)->toBe(0, $output)
+            ->and($output)->toContain('The collection cs_targets does not exist yet')
+            ->toContain(CsParent::class.': children not synced by mongo-sync:watch');
+    });
+
+    it('refuses a stream another process runs, or stands by for it with --wait', function () {
+        csCollection('mongo_sync_stream_state')->insertOne(['_id' => 'default', 'owner' => 'other-host:1:ab', 'lease_until' => new UTCDateTime((time() + 600) * 1000)]);
+        $opener = csFake([]);
+
+        [$exit, $output] = csWatch(['--timeout' => 0]);
+        expect($exit)->toBe(1)->and($output)->toContain("Stream 'default' is run by other-host:1:ab: start this process with --wait");
+
+        [$exit, $output] = csWatch(['--timeout' => 0, '--wait' => true]);
+        expect($exit)->toBe(0, $output)->and($output)->toContain("Standing by: stream 'default' is run by other-host:1:ab.")->toContain('Stopped: timeout')
+            ->and($opener->opened)->toBe(0)
+            ->and(csCheckpoint()['owner'])->toBe('other-host:1:ab');
+    });
+
+    it('takes over an expired lease and gives it up when it stops', function () {
+        csCollection('mongo_sync_stream_state')->insertOne(['_id' => 'default', 'owner' => 'crashed:1:ab', 'lease_until' => new UTCDateTime((time() - 5) * 1000), 'token' => ['_data' => 'kept']]);
+        $opener = csFake([], ['_data' => 'kept']);
+
+        [$exit, $output] = csWatch(['--timeout' => 0]);
+        expect($exit)->toBe(0, $output)->and($output)->toContain('Resuming cs_sources')
+            ->and($opener->options['resumeAfter'])->toBe(['_data' => 'kept'])
+            ->and(csCheckpoint()['owner'])->toBeNull();
+    });
+
+    it('stops without moving the checkpoint when another process took the lease over', function () {
+        $target = csInsertTarget();
+        $source = csRawSource([$target]);
+        Event::listen(ChangeEventSynced::class, function () {
+            csCollection('mongo_sync_stream_state')->updateOne(['_id' => 'default'], ['$set' => ['owner' => 'successor:1:ab']]);
+        });
+        csFake([csEvent('insert', $source)]);
+
+        [$exit, $output] = csWatch(['--max-events' => 1]);
+        expect($exit)->toBe(1)->and($output)->toContain("Stream 'default' is now run by another process")
+            ->and(csCheckpoint())->not->toHaveKey('token')
+            ->and(csCheckpoint()['owner'])->toBe('successor:1:ab');
+    });
+
+    it('reopens the stream from the last checkpoint after a transient error', function (Throwable $error) {
+        $target = csInsertTarget();
+        $source = csRawSource([$target]);
+        $reconnects = [];
+        Event::listen(ChangeStreamReconnecting::class, function (ChangeStreamReconnecting $reconnecting) use (&$reconnects) {
+            $reconnects[] = [$reconnecting->stream, $reconnecting->attempt, $reconnecting->exception->getMessage()];
+        });
+        $opener = new FakeOpener([$error, new FakeChangeStream([csEvent('insert', $source)])]);
+        app()->instance(ChangeStreamOpener::class, $opener);
+
+        [$exit, $output] = csWatch(['--max-events' => 1]);
+        expect($exit)->toBe(0, $output)->and($output)->toContain("Stream 'default' interrupted (down): reopening it from the last checkpoint in")
+            ->and($opener->opened)->toBe(2)
+            ->and($reconnects)->toBe([['default', 1, 'down']])
+            ->and(csCopies($target))->toBe([['ref_id' => (string) $source, 'name' => 'Raw']]);
+    })->with([
+        'network' => [new ConnectionTimeoutException('down')],
+        'failover' => [new ServerException('down', 10107)],
+    ]);
+
+    it('exits after reconnect_attempts transient errors in a row, or at a stop condition while it waits', function () {
+        config()->set('laravel-mongo-auto-sync.change_streams.reconnect_attempts', 1);
+        app()->instance(ChangeStreamOpener::class, new FakeOpener(new ConnectionTimeoutException('still down')));
+
+        [$exit, $output] = csWatch(['--timeout' => 10]);
+        expect($exit)->toBe(1)->and($output)->toContain("Stream 'default' failed 2 times in a row: still down");
+
+        config()->set('laravel-mongo-auto-sync.change_streams.reconnect_attempts', null);
+        [$exit, $output] = csWatch(['--timeout' => 0]);
+        expect($exit)->toBe(0, $output)->and($output)->toContain('Stopped: timeout');
+    });
+
+    it('replays an event whose sync hit a transient error', function () {
+        $target = csInsertTarget();
+        $source = csRawSource([$target]);
+        $calls = 0;
+        Event::listen(ChangeEventSynced::class, function () use (&$calls) {
+            if (++$calls === 1) {
+                throw new ConnectionTimeoutException('lost the primary');
+            }
+        });
+        $opener = csFake([csEvent('insert', $source)]);
+
+        [$exit, $output] = csWatch(['--max-events' => 1]);
+        expect($exit)->toBe(0, $output)->and($output)->toContain('interrupted (lost the primary)')
+            ->and($calls)->toBe(2)
+            ->and($opener->opened)->toBe(2);
+    });
+
+    it('retries a failed sync, then stops at the event', function () {
+        config()->set('laravel-mongo-auto-sync.change_streams.event_attempts', 2);
+        $source = csRawSource([csInsertTarget()]);
+        $failed = [];
+        Event::listen(ChangeEventSynced::class, fn () => throw new RuntimeException('target rejected the copy'));
+        Event::listen(ChangeEventFailed::class, function (ChangeEventFailed $event) use (&$failed) {
+            $failed[] = [$event->stream, $event->model, $event->attempts, $event->deadLettered, $event->exception->getMessage(), $event->event['operationType']];
+        });
+        csFake([csEvent('insert', $source)]);
+
+        [$exit, $output] = csWatch(['--max-events' => 1]);
+        expect($exit)->toBe(1)
+            ->and($output)->toContain("The sync of the insert of cs_sources {$source} failed (target rejected the copy): attempt 1 of 2, retrying in")
+            ->toContain("failed after 2 attempt(s): the stream stops at this event (on_failure 'stop')")
+            ->and($failed)->toBe([['default', CsSource::class, 2, false, 'target rejected the copy', 'insert']])
+            ->and(csCheckpoint())->not->toHaveKey('token');
+    });
+
+    it('stores an event that keeps failing and goes on, with on_failure dead_letter', function () {
+        config()->set('laravel-mongo-auto-sync.change_streams.on_failure', 'dead_letter');
+        config()->set('laravel-mongo-auto-sync.change_streams.event_attempts', 1);
+        $source = csRawSource([csInsertTarget()]);
+        Event::listen(ChangeEventSynced::class, fn () => throw new RuntimeException('poison'));
+        $events = [csEvent('insert', $source)];
+        csFake($events);
+
+        [$exit, $output] = csWatch(['--max-events' => 1]);
+        $stored = csCollection('mongo_sync_stream_failures')->findOne([], CS_TYPEMAP);
+        expect($exit)->toBe(0, $output)
+            ->and($output)->toContain('stored in mongo_sync_stream_failures, the stream goes on')->toContain('1 failed: dead-lettered')
+            ->and(csCheckpoint()['token'])->toBe($events[0]['_id'])
+            ->and($stored)->toMatchArray(['stream' => 'default', 'token' => $events[0]['_id'], 'operation' => 'insert', 'collection' => 'cs_sources', 'error' => 'RuntimeException: poison', 'attempts' => 1])
+            ->and((string) $stored['document_key'])->toBe((string) $source);
+    });
+
+    it('stops cleanly on a signal and when the memory limit is reached', function () {
+        if (! function_exists('posix_kill') || ! extension_loaded('pcntl')) {
+            $this->markTestSkipped('Needs pcntl and posix.');
+        }
+        // Laravel turns signal traps off in unit tests
+        Signals::resolveAvailabilityUsing(fn () => true);
+        $source = csRawSource([csInsertTarget()]);
+        Event::listen(ChangeEventSynced::class, fn () => posix_kill(getmypid(), SIGTERM));
+        csFake([csEvent('insert', $source), csEvent('insert', $source)]);
+
+        try {
+            [$exit, $output] = csWatch([]);
+        } finally {
+            Signals::resolveAvailabilityUsing(fn () => false);
+        }
+        expect($exit)->toBe(0, $output)->and($output)->toContain('Processed 1 change events')->toContain('Stopped: signal')
+            ->and(csCheckpoint()['owner'])->toBeNull();
+
+        Event::forget(ChangeEventSynced::class);
+        csFake([], ['_data' => 'idle']);
+        [$exit, $output] = csWatch(['--memory' => 1]);
+        expect($exit)->toBe(0)->and($output)->toContain('Stopped: memory');
+    });
+
+    it('renews its lease while idle', function () {
+        config()->set('laravel-mongo-auto-sync.change_streams.lease_seconds', 3);
+        csCollection('mongo_sync_stream_state')->insertOne(['_id' => 'default', 'token' => ['_data' => 'same']]);
+        csFake([], ['_data' => 'same']);
+        $started = microtime(true);
+
+        expect(csWatch(['--timeout' => 1.3])[0])->toBe(0);
+        expect(microtime(true) - $started)->toBeGreaterThan(1.2);
+    });
+
+    it('reports the state of the streams', function () {
+        expect(csWatch(['--status' => true]))->toBe([0, "No stream has stored a checkpoint yet.\n"]);
+
+        $source = csRawSource([csInsertTarget()]);
+        $wallTime = new UTCDateTime((time() - 60) * 1000);
+        csFake([csEvent('insert', $source, ['wallTime' => $wallTime])]);
+        csWatch(['--max-events' => 1]);
+        csCollection('mongo_sync_stream_state')->insertOne(['_id' => 'other', 'owner' => 'host:2:cd', 'lease_until' => new UTCDateTime((time() + 600) * 1000), 'collections' => ['cs_plain']]);
+        csCollection('mongo_sync_stream_failures')->insertOne(['stream' => 'default']);
+
+        [$exit, $output] = csWatch(['--status' => true]);
+        expect($exit)->toBe(0)->and($output)->toContain('Stream')->toContain('default')->toContain('host:2:cd')->toContain('cs_plain');
+
+        [, $json] = csWatch(['--status' => true, '--json' => true]);
+        $rows = json_decode($json, true);
+        expect($rows[0])->toMatchArray(['name' => 'default', 'collections' => 'cs_sources', 'owner' => null, 'lease_until' => null, 'failures' => 1])
+            ->and($rows[0]['lag_seconds'])->toBeGreaterThanOrEqual(59.0)
+            ->and($rows[0]['event_time'])->toBe($wallTime->toDateTime()->format(DATE_ATOM))
+            ->and($rows[0]['checkpoint_at'])->toBeString()
+            ->and($rows[1])->toMatchArray(['name' => 'other', 'owner' => 'host:2:cd', 'event_time' => null, 'checkpoint_at' => null, 'lag_seconds' => null, 'failures' => 0]);
+    });
+
+    it('stores the cluster time of an event without a wall time', function () {
+        $source = csRawSource([csInsertTarget()]);
+        csFake([csEvent('insert', $source, ['clusterTime' => new Timestamp(1, 1_700_000_000)])]);
+
+        csWatch(['--max-events' => 1]);
+        expect((string) csCheckpoint()['event_time'])->toBe('1700000000000');
+    });
+
+    it('logs warnings and errors on the configured channel', function () {
+        config()->set('laravel-mongo-auto-sync.change_streams.log_channel', 'cs');
+        $logger = Mockery::mock();
+        // the error of the first run; info lines only once log_level is 'info'
+        $logger->shouldReceive('log')->once()->with('error', Mockery::pattern('/server says no/'), ['stream' => 'default']);
+        $logger->shouldReceive('log')->atLeast()->once()->with('info', Mockery::type('string'), ['stream' => 'default']);
+        Log::shouldReceive('channel')->with('cs')->andReturn($logger);
+        app()->instance(ChangeStreamOpener::class, new FakeOpener(new ServerException('server says no', 13)));
+        expect(csWatch(['--timeout' => 0])[0])->toBe(1);
+
+        config()->set('laravel-mongo-auto-sync.change_streams.log_level', 'info');
+        csFake([]);
+        expect(csWatch(['--timeout' => 0])[0])->toBe(0);
+    });
+});
