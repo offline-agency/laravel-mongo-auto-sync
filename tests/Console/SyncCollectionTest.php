@@ -25,3 +25,15 @@ test('fails on an unknown model', function () {
     expect(Artisan::output())->toContain('Class Tests\Models\DoesNotExist does not exist.');
     Queue::assertNothingPushed();
 });
+
+test('--dry-run counts the jobs and dispatches nothing', function () {
+    Navigation::truncate();
+    $this->createNavigation();
+    $this->createNavigation();
+
+    Queue::fake();
+    expect(Artisan::call('mongo-sync:sync-collection', ['model' => Navigation::class, '--dry-run' => true]))->toBe(0);
+
+    expect(Artisan::output())->toContain('Dry run: 2 sync jobs would be dispatched; nothing was dispatched.');
+    Queue::assertNothingPushed();
+});

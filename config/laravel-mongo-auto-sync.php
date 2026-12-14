@@ -40,6 +40,19 @@ return [
         'retention_days' => 7,
     ],
 
+    // opt-in growth limits, checked before the first write they guard (SyncLimitExceededException, an
+    // InvalidRequestException; a failed job on the background path). null = unlimited. See docs/4.x/operations.md
+    'limits' => [
+        // documents in one relationship payload of storeWithSync() / updateWithSync()
+        'max_relationship_items' => null,
+        // distinct target documents that receive the copy of a source in one write of one relationship
+        'max_targets_per_write' => null,
+        // copies in the EmbedsMany list of a target once the copy is written
+        'max_embedded_copies' => null,
+        // estimated BSON size of a target once the copy is written (MongoDB's maximum is 16777216 bytes)
+        'max_target_document_bytes' => null,
+    ],
+
     // experimental: copies of a source declared inside the embedded documents of a target ('nestedTargets' of a
     // relationship, docs/4.x/nested-targets.md). max_depth = segments per path, max_targets = target documents one
     // write may reach (NestedTargetBudgetExceededException beyond it)

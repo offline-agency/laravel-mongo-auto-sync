@@ -15,6 +15,7 @@ use OfflineAgency\MongoAutoSync\Exceptions\ConstrainedWriteMissedException;
 use OfflineAgency\MongoAutoSync\Exceptions\MongoAutoSyncException;
 use OfflineAgency\MongoAutoSync\Exceptions\ReferencedConflictException;
 use OfflineAgency\MongoAutoSync\Helpers\SyncHelper;
+use OfflineAgency\MongoAutoSync\Helpers\SyncLimits;
 use OfflineAgency\MongoAutoSync\Http\Models\MDModel;
 use OfflineAgency\MongoAutoSync\Jobs\SyncTargetJob;
 use OfflineAgency\MongoAutoSync\Nested\NestedTargetPath;
@@ -100,6 +101,13 @@ trait RelationshipMongoTrait
             } elseif (SyncHelper::is_HM($type) || SyncHelper::is_HO($type)) {
                 // children left out are deleted only when the request carries the relationship
                 $referenced[] = [$method, $relation, $objs, $hasKey];
+            }
+        }
+
+        // the copy and size limits of the targets (opt-in), before the first write of the document
+        foreach ($targetWrites as [, $write]) {
+            if ($write['targetModel'] !== null && $write['upserts'] !== []) {
+                SyncLimits::assertTargetsFit($write['targetModel'], $write['upserts'], $write['methodOnTarget'], $this->getEmbedModel($write['modelOnTarget'])->getAttributes(), $this->exists ? SyncHelper::storedKey($this) : null, $write['isEM']);
             }
         }
 
