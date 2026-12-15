@@ -27,6 +27,8 @@ const LABELS = [
     'read_article_by_id' => 'Article by primary key',
     'read_category_page' => 'Category page, first 10',
     'read_filtered_page' => 'Date filter, page 3',
+    'read_article_list' => 'Article list, first 10',
+    'read_category_detail' => 'Category detail, all its articles',
     'create_article' => 'Create article',
     'import_articles' => 'Import a batch',
     'rename_article' => 'Rename article',
@@ -37,7 +39,7 @@ const LABELS = [
     'bulk_delete_articles' => 'Bulk delete',
 ];
 
-const SUMMARY_OPERATIONS = ['read_article_detail', 'read_category_page', 'create_article', 'rename_article', 'reassign_article', 'rename_category', 'delete_article'];
+const SUMMARY_OPERATIONS = ['read_article_detail', 'read_category_page', 'read_category_detail', 'create_article', 'rename_article', 'reassign_article', 'rename_category', 'delete_article'];
 
 const NAMES = [
     'mysql' => 'MySQL',
@@ -142,10 +144,10 @@ function summary(array $runs): string
     $lines[] = '- AutoSync queue is the time of the call only: the copies are written later by a worker. Until every copy is written (end-to-end consistency) a category rename took '.($queue === null ? 'n/a' : ms($queue['p50_ms']).' ms at p50').'; [BENCHMARK.md](BENCHMARK.md) has the consistency time of every write. Queueing moves the work, it does not remove it.';
     $commands = fn (string $operation) => implode(', ', array_map(fn ($a) => NAMES[$a].' '.$scale['operations'][$operation][$a]['db_commands']['per_call_p50'], array_keys(NAMES)));
     $lines[] = '- Database commands per call (p50): article detail '.$commands('read_article_detail').'; category rename '.$commands('rename_category').'. Embedded copies save the second query of a read and pay one more update per document that holds a copy when a copied field changes; whether that pays off depends on the operation and the size, as the table shows.';
-    $lines[] = '- One machine, one client, no concurrency: the numbers compare designs, they do not predict your production latency. Every run checks that the five implementations return the same data and keep both directions of every link consistent.';
+    $lines[] = '- One machine per run, one client, no concurrency: the numbers compare designs, they do not predict your production latency. Every run checks that the five implementations return the same data and keep both directions of every link consistent.';
     $order = $scale['link_order']['order_only_differences'] ?? [];
     if (array_filter($order) !== []) {
-        $lines[] = sprintf('- v4.1.0 does not keep the order of an EmbedsMany list when a copied source changes (the copy moves to the end; fixed in an open pull request): the run counted %s order-only differences, checked with `--link-order=unordered`.', implode(', ', array_map(fn ($a, $n) => NAMES[$a]." $n", array_keys(array_filter($order)), array_filter($order))));
+        $lines[] = sprintf('- v4.1.0 does not keep the order of an EmbedsMany list when a copied source changes (the copy moves to the end; fixed in the Unreleased version): the run counted %s order-only differences, checked with `--link-order=unordered`.', implode(', ', array_map(fn ($a, $n) => NAMES[$a]." $n", array_keys(array_filter($order)), array_filter($order))));
     }
 
     return implode("\n", $lines)."\n";
@@ -215,7 +217,10 @@ function hardware(array $report): string
 {
     $environment = $report['environment'];
 
-    return (string) ($environment['host'] ?? $environment['hardware']['cpu']);
+    $cpu = $environment['hardware']['cpu'] ?? null;
+    $host = $environment['host'] ?? null;
+
+    return (string) ($host === null ? $cpu : ($cpu === null ? $host : "$host, $cpu"));
 }
 
 /**
