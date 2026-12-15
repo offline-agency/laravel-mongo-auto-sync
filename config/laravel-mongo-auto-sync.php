@@ -53,6 +53,36 @@ return [
         'max_target_document_bytes' => null,
     ],
 
+    // mongo-sync:watch: sync the targets of writes made outside the package from a change stream
+    // (docs/4.x/change-streams.md). Nothing runs unless the command is started.
+    'change_streams' => [
+        // the allowlist of source models whose collections are watched (or --model, repeatable)
+        'models' => [],
+        // resume token, lease and status of each stream (one document per --name)
+        'state_collection' => 'mongo_sync_stream_state',
+        // events whose sync still failed after event_attempts, when on_failure is 'dead_letter'
+        'failed_collection' => 'mongo_sync_stream_failures',
+        // 'stop': the stream stops at the event, without its checkpoint (exit 1; the supervisor retries it);
+        // 'dead_letter': the event is stored in failed_collection and the stream goes on
+        'on_failure' => 'stop',
+        // attempts at the sync of one event before on_failure applies
+        'event_attempts' => 3,
+        // a process that stops renewing its lease for this long is replaced by one started with --wait
+        'lease_seconds' => 30,
+        // consecutive transient errors (network, failover) before the command exits 1; null = never
+        'reconnect_attempts' => 10,
+        // exponential backoff between attempts, in milliseconds
+        'backoff_ms' => 500,
+        'max_backoff_ms' => 30000,
+        // how long the server holds an empty getMore of the stream
+        'max_await_ms' => 1000,
+        // fail at start when a watched source with relationships has no pre-images (changeStreamPreAndPostImages)
+        'check_pre_images' => true,
+        // log channel for warnings and errors (null: console output only); 'info' also logs every event
+        'log_channel' => null,
+        'log_level' => 'warning',
+    ],
+
     // experimental: copies of a source declared inside the embedded documents of a target ('nestedTargets' of a
     // relationship, docs/4.x/nested-targets.md). max_depth = segments per path, max_targets = target documents one
     // write may reach (NestedTargetBudgetExceededException beyond it)

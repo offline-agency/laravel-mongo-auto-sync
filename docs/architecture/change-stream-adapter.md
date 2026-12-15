@@ -1,8 +1,10 @@
-> **Design, not implemented:** this document describes possible future behaviour, not what any 4.x release does. Current documentation: [docs/4.x/README.md](../4.x/README.md).
+> **Design record:** the original design of F22. What ships (Unreleased) is `mongo-sync:watch`, documented in [docs/4.x/change-streams.md](../4.x/change-streams.md); where it differs, that document is the reference.
 
 # F22 – External-write change-stream adapter (design, pending approval)
 
-Status: **DESIGN_DELIVERED_PENDING_APPROVAL**. Writes outside the package (raw queries, other services, `mongosh`) remain **unsupported** by the shipped core until this is implemented and approved.
+Status: **implemented** (Unreleased) as `mongo-sync:watch`.
+
+Differences from this design: the adapter reloads the source and orders external writes by giving them the next F03 revision (instead of a writer marker), uses pre-images for removals, owns a stream through a lease, and has no initial snapshot step (`mongo-sync:analyse --fix` plays that role before `--reset`). See [docs/4.x/change-streams.md](../4.x/change-streams.md).
 
 ## 1. Scope
 
