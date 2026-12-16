@@ -154,6 +154,7 @@ php artisan vendor:publish --provider="OfflineAgency\MongoAutoSync\MongoAutoSync
 | `durable_sync`, `outbox.*` (Unreleased) | `MONGO_AUTO_SYNC_DURABLE_SYNC` | `false` | `'outbox'`: background sync records transactional outbox intents applied by `mongo-sync:outbox` (replica set); `'outbox_best_effort'` also on a standalone server, without atomicity ([durable background sync](docs/4.x/durable-sync.md)). |
 | `limits.*` (Unreleased) | | `null` (unlimited) | Opt-in growth limits checked before the first write ([operations runbook](docs/4.x/operations.md#growth-limits)). |
 | `change_streams.*` (Unreleased) | | no models | Allowlist, state and failure collections, failure policy, lease, retries and logging of `mongo-sync:watch` ([change streams](docs/4.x/change-streams.md)). |
+| `nested_targets.*` (Unreleased, experimental) | `MONGO_AUTO_SYNC_NESTED_TARGETS` | disabled | Declared copies inside the embedded documents of a target ([nested targets](docs/4.x/nested-targets.md)). |
 | `logging` | `MONGO_AUTO_SYNC_LOGGING` | `false` | Log the sync calls at `debug` level (no request values). |
 | `context_resolver` | | `null` | A `SyncContextResolver` class for tenant databases selected at runtime ([multi-tenancy](docs/4.x/multi-tenancy.md)). |
 | `model_path`, `model_namespace` | | `app/Models`, `App\Models` | Where the console commands look for models. |
@@ -383,6 +384,7 @@ Next: [getting started](docs/4.x/getting-started.md), [embedded relationships](d
 | Concurrent writes of the same source | the newest state wins: target writes are conditional on the source revision (Unreleased, [concurrency](docs/4.x/concurrency.md)) | same: a delayed, reordered or retried job never overwrites a newer copy nor adds back a removed one |
 | Inside a transaction | copy writes join it | the job is queued at commit, dropped on rollback |
 | Process crash after the source write | n/a | the owed job is lost, unless the opt-in outbox is on (Unreleased, [durable background sync](docs/4.x/durable-sync.md)) |
+| Nested targets (level > 1) | not synchronised, unless declared (Unreleased, experimental: [nested targets](docs/4.x/nested-targets.md)) | same |
 | Requires | nothing | a running worker |
 
 To queue the copies, set the variables and run a worker on the same connection and queue:
@@ -445,7 +447,7 @@ CI ([build-ci.yml](.github/workflows/build-ci.yml)) runs the suite on PHP 8.4, 8
 
 Limits to know before you adopt it:
 
-- One level of targets: copies of copies are not synchronised.
+- One level of targets: copies of copies are not synchronised (Unreleased, experimental: declared [nested targets](docs/4.x/nested-targets.md)).
 - Plain `save()` / `delete()` propagate only in background mode; raw queries never do.
 - In synchronous mode, deleting or unlinking a source does not clear `EmbedsOne` inverses (unless `clean_embeds_one_targets` is on, Unreleased).
 - Concurrent writes (or jobs) of the same source are not ordered; on 4.1 the last one wins (Unreleased: the newest state wins, [concurrency](docs/4.x/concurrency.md)).
@@ -480,7 +482,7 @@ The external site https://docs.offlineagency.com/laravel-mongo-auto-sync/ docume
 
 `mongo-sync:benchmark` and `drop:collection` run only in the `local` and `testing` environments unless `--force` is passed. Details and exit codes: [docs/4.x/console-commands.md](docs/4.x/console-commands.md).
 
-Package exceptions extend `MongoAutoSyncException`: `InvalidRequestException`, `InvalidConfigurationException`, `InvalidRelationshipException`, `ModelNotFoundException` (console commands only, not Eloquent's), `SyncContextException`, `ReferencedConflictException` and `ConstrainedWriteMissedException`; Unreleased: `DurableSyncException`, `SyncLimitExceededException`, `ChangeStreamResyncRequiredException`, `ChangeStreamLeaseException` ([error handling](docs/4.x/error-handling.md)).
+Package exceptions extend `MongoAutoSyncException`: `InvalidRequestException`, `InvalidConfigurationException`, `InvalidRelationshipException`, `ModelNotFoundException` (console commands only, not Eloquent's), `SyncContextException`, `ReferencedConflictException` and `ConstrainedWriteMissedException`; Unreleased: `DurableSyncException`, `SyncLimitExceededException`, `ChangeStreamResyncRequiredException`, `ChangeStreamLeaseException`, `NestedTargetBudgetExceededException` ([error handling](docs/4.x/error-handling.md)).
 
 ## Quality and support
 

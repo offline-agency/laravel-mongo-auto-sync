@@ -19,6 +19,7 @@ use OfflineAgency\MongoAutoSync\Helpers\SyncHelper;
 use OfflineAgency\MongoAutoSync\Helpers\SyncLimits;
 use OfflineAgency\MongoAutoSync\Http\Models\MDModel;
 use OfflineAgency\MongoAutoSync\Jobs\SyncTargetJob;
+use OfflineAgency\MongoAutoSync\Nested\NestedTargetSyncJob;
 use OfflineAgency\MongoAutoSync\Observers\MongoAutoSyncObserver;
 use OfflineAgency\MongoAutoSync\Outbox\DurableSync;
 use OfflineAgency\MongoAutoSync\Relationships\ReferencedWritePlanner;
@@ -400,6 +401,7 @@ trait MainMongoTrait
             $removed = SyncHelper::diffIds($entry['removed'], $current);
             if ($removed !== [] || ($entry['changed'] && $current !== [])) {
                 DurableSync::dispatchFor($this, $method, $entry['relation'], $current, $removed, 'save');
+                NestedTargetSyncJob::dispatchFor($this, $method, $entry['relation'], $current, $removed);
             }
         }
     }
@@ -739,6 +741,8 @@ trait MainMongoTrait
                 ReferencedWritePlanner::assertKeyedById($method, new $model);
             }
         }
+        // declared nested targets (experimental): validated and budgeted before anything is deleted
+        $nested = $this->planNestedTargetRemovals($relations);
 
         $this->pendingDeleteCascade = function () use ($relations, $deletesChildren) {
             foreach ($relations as $method => $relation) {
@@ -757,6 +761,12 @@ trait MainMongoTrait
         }
         if ($deleted) {
             $this->removeFromTargetsAfterDelete($relations);
+            foreach ($relations as $method => $relation) {
+                // declared nested targets (experimental), planned before the delete
+                if (($nested[$method] ?? []) !== []) {
+                    $this->deleteNestedTargetCopies($method, $relation, $nested[$method]);
+                }
+            }
         }
 
         return $deleted;

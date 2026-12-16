@@ -18,6 +18,9 @@ use OfflineAgency\MongoAutoSync\Helpers\SyncHelper;
 use OfflineAgency\MongoAutoSync\Helpers\SyncLimits;
 use OfflineAgency\MongoAutoSync\Http\Models\MDModel;
 use OfflineAgency\MongoAutoSync\Jobs\SyncTargetJob;
+use OfflineAgency\MongoAutoSync\Nested\NestedTargetPath;
+use OfflineAgency\MongoAutoSync\Nested\NestedTargets;
+use OfflineAgency\MongoAutoSync\Nested\NestedTargetSyncJob;
 use OfflineAgency\MongoAutoSync\Relationships\ReferencedWritePlan;
 use OfflineAgency\MongoAutoSync\Relationships\ReferencedWritePlanner;
 use OfflineAgency\MongoAutoSync\Relationships\SyncStamp;
@@ -166,7 +169,7 @@ trait RelationshipMongoTrait
      * @param  array<string, mixed>  $relation
      * @param  list<object|null>  $objs
      * @param  list<int|string>  $stored  the references stored before the write
-     * @return array{method: string, relation: array<string, mixed>, methodOnTarget: string, modelOnTarget: string, isEO: bool, isEM: bool, targetModel: MDModel|null, upserts: list<mixed>, removals: list<int|string>}
+     * @return array{method: string, relation: array<string, mixed>, methodOnTarget: string, modelOnTarget: string, isEO: bool, isEM: bool, targetModel: MDModel|null, upserts: list<mixed>, removals: list<int|string>, nestedPaths: list<NestedTargetPath>, nestedRemovals: list<int|string>}
      *
      * @throws MongoAutoSyncException
      */
@@ -183,6 +186,8 @@ trait RelationshipMongoTrait
             'targetModel' => null,
             'upserts' => [],
             'removals' => [],
+            'nestedPaths' => [],
+            'nestedRemovals' => [],
         ];
         if (! $this->targetSyncEnabled() || config('laravel-mongo-auto-sync.use_background_sync')) {
             return $write; // background sync: the observer dispatches SyncTargetJob after the save
@@ -201,6 +206,12 @@ trait RelationshipMongoTrait
         $write['targetModel'] = $targetModel;
         // the synchronous path cleans EmbedsOne targets only with the clean_embeds_one_targets option (3.x: never)
         $write['removals'] = $write['isEM'] || ($write['isEO'] && self::cleansEmbedsOneTargets()) ? SyncHelper::diffIds($stored, SyncHelper::refIds($objs)) : [];
+        // declared nested targets (experimental): validated, and their fan-out checked, before anything is written
+        $write['nestedPaths'] = NestedTargets::paths(static::class, $method, $relation);
+        if ($write['nestedPaths'] !== []) {
+            $write['nestedRemovals'] = SyncHelper::diffIds($stored, SyncHelper::refIds($objs));
+            NestedTargets::assertBudget(static::class, $method, $write['nestedPaths'], [...SyncHelper::uniqueIds(array_filter($write['upserts'], fn ($id) => is_int($id) || is_string($id))), ...$write['nestedRemovals']]);
+        }
 
         return $write;
     }
@@ -211,7 +222,7 @@ trait RelationshipMongoTrait
      * savedSyncStamp()). Without a stamp (another write of the source came between the save and now), the copies of
      * the stored state are written instead, as the background job writes them.
      *
-     * @param  array{method: string, relation: array<string, mixed>, methodOnTarget: string, modelOnTarget: string, isEO: bool, isEM: bool, targetModel: MDModel|null, upserts: list<mixed>, removals: list<int|string>}  $write
+     * @param  array{method: string, relation: array<string, mixed>, methodOnTarget: string, modelOnTarget: string, isEO: bool, isEM: bool, targetModel: MDModel|null, upserts: list<mixed>, removals: list<int|string>, nestedPaths: list<NestedTargetPath>, nestedRemovals: list<int|string>}  $write
      *
      * @throws MongoAutoSyncException
      */
@@ -220,6 +231,10 @@ trait RelationshipMongoTrait
         if ($stamp === null) {
             $upserts = array_values(array_filter($write['upserts'], fn (mixed $id) => is_int($id) || is_string($id)));
             SyncTargetJob::syncStoredSource(static::class, SyncHelper::storedKey($this), SyncStamp::epochOf($this->getAttributes()[MDModel::SYNC_EPOCH] ?? null), $write['method'], $write['relation'], $upserts, $write['removals'], [], $this->getTargetAdditionalData(), SyncContext::connectionName($this), self::cleansEmbedsOneTargets());
+            if ($write['nestedPaths'] !== []) {
+                // declared nested targets, from the stored state too
+                (new NestedTargetSyncJob(static::class, SyncHelper::storedKey($this), $write['method'], SyncHelper::uniqueIds($upserts), $write['nestedRemovals'], SyncContext::capture($this)))->handle();
+            }
 
             return;
         }
@@ -227,6 +242,10 @@ trait RelationshipMongoTrait
         $upserts = TargetWriter::find($targetModel, $write['upserts']);
         if ($upserts !== []) {
             TargetWriter::upsert($targetModel, $upserts, $write['methodOnTarget'], $this->getEmbedModel($write['modelOnTarget'])->getAttributes(), $write['isEM'], $stamp);
+        }
+        if ($write['nestedPaths'] !== []) {
+            NestedTargets::remove($targetModel, TargetWriter::find($targetModel, $write['nestedRemovals']), $write['nestedPaths'], $this->getId());
+            NestedTargets::refresh($targetModel, $upserts, $write['nestedPaths'], $this->getId(), $this->getEmbedModel($write['modelOnTarget'])->getAttributes());
         }
     }
 
@@ -340,6 +359,50 @@ trait RelationshipMongoTrait
         if (! empty($targetIds)) {
             $this->batchHandleSubTarget($targetIds, $modelTarget, $methodOnTarget, $is_EO_target, $is_EM_target);
         }
+    }
+
+    /**
+     * The declared nested target paths of the embedded relationships with a target whose copies a synchronous
+     * destroyWithSync() removes, validated and checked against the fan-out budget (stored references) before
+     * anything is deleted.
+     *
+     * @param  array<string, array<string, mixed>>  $relations
+     * @return array<string, list<NestedTargetPath>>
+     *
+     * @throws MongoAutoSyncException
+     */
+    private function planNestedTargetRemovals(array $relations): array
+    {
+        if (! $this->targetSyncEnabled() || config('laravel-mongo-auto-sync.use_background_sync')) {
+            return [];
+        }
+        $nested = [];
+        foreach ($relations as $method => $relation) {
+            if (SyncHelper::hasTarget($relation) && (SyncHelper::is_EO($relation['type']) || SyncHelper::is_EM($relation['type']))) {
+                $nested[$method] = NestedTargets::paths(static::class, $method, $relation);
+                NestedTargets::assertBudget(static::class, $method, $nested[$method], SyncHelper::refIds($this->getRawOriginal($method)));
+            }
+        }
+
+        return $nested;
+    }
+
+    /**
+     * Remove the nested copies of this document from the targets it references (synchronous destroyWithSync()).
+     *
+     * @param  array<string, mixed>  $relation
+     * @param  list<NestedTargetPath>  $paths
+     *
+     * @throws MongoAutoSyncException
+     */
+    private function deleteNestedTargetCopies(string $method, array $relation, array $paths): void
+    {
+        $targetIds = SyncHelper::refIds($this->getRawOriginal($method));
+        if ($paths === [] || $targetIds === []) {
+            return;
+        }
+        $targetModel = SyncContext::targetModel(static::class, SyncContext::connectionName($this), SyncHelper::toString($relation['modelTarget']));
+        NestedTargets::remove($targetModel, TargetWriter::find($targetModel, $targetIds), $paths, $this->getId());
     }
 
     /**

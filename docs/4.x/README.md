@@ -39,6 +39,7 @@ Each of these pages contains an example that `tests/Docs/ExamplesTest.php` runs 
 | [Synchronous vs background sync](sync-modes.md) | The two sync modes, how to switch, and per-operation opt-outs |
 | [Transactions](transactions.md) | The `'transaction' => true` option, replica-set requirement, atomicity limits |
 | [Multi-tenancy and connections](multi-tenancy.md) | Sources on other connections and tenant databases (summary) |
+| [Nested targets](nested-targets.md) (Unreleased, experimental) | Declared copies inside the embedded documents of a target: paths, validation, fan-out budget |
 
 ## Operations
 
@@ -94,7 +95,7 @@ These documents are designs pending approval. They describe possible future beha
 
 - [Stale-write protection for projections (F03)](../architecture/stale-write-protection.md): implemented, with changes, in the Unreleased version, see [concurrency.md](concurrency.md)
 - [Durable delivery of target sync (F09)](../architecture/durable-sync-delivery.md): implemented as an opt-in outbox in the Unreleased version, see [durable-sync.md](durable-sync.md)
-- [Recursive target synchronisation (F10)](../architecture/recursive-target-sync.md)
+- [Recursive target synchronisation (F10)](../architecture/recursive-target-sync.md): declared nested targets are implemented as an experimental opt-in in the Unreleased version, see [nested-targets.md](nested-targets.md)
 - [Projection registry and services (F11)](../architecture/projection-services.md)
 - [External-write change-stream adapter (F22)](../architecture/change-stream-adapter.md): implemented in the Unreleased version as `mongo-sync:watch`, see [change-streams.md](change-streams.md).
 - [Geospatial utilities (proposal)](../proposals/geospatial-utilities.md)
