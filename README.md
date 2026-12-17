@@ -410,27 +410,26 @@ Guides: [synchronous vs background sync](docs/4.x/sync-modes.md), [queue-backed 
 Embedding trades write cost for read cost, so the useful question is how much each side moves. The comparison runs in the demo application [laravel-mongodb-blog](https://github.com/offline-agency/laravel-mongodb-blog) (`php artisan blog:benchmark`) on the same blog data stored five ways: MySQL with Eloquent; MongoDB with referenced documents; MongoDB with this package, synchronous; the same with background sync; MongoDB with hand-written denormalization.
 
 <!-- benchmark-summary:start -->
-Measured with laravel-mongo-auto-sync v4.1.0 on 2026-12-15 (GitHub Actions ubuntu-latest hosted runner (shared virtual machine; one profile per runner), Intel(R) Xeon(R) 6975P-C), 1,000 articles, 20 categories, 2 links per article, 100 measured samples x 5 repetitions per operation; one PHP client, wall-clock time of the call. Source: [docs/benchmarks/v4.1.0-smoke.json](docs/benchmarks/v4.1.0-smoke.json).
+Measured with laravel-mongo-auto-sync v4.6.0 on 2026-12-16 (GitHub Actions ubuntu-latest hosted runner (shared virtual machine; one profile per runner), INTEL(R) XEON(R) PLATINUM 8573C), 1,000 articles, 20 categories, 2 links per article, 100 measured samples x 5 repetitions per operation; one PHP client, wall-clock time of the call. Source: [docs/benchmarks/v4.6.0-smoke.json](docs/benchmarks/v4.6.0-smoke.json).
 
 p50 / p95 per call:
 
 | Operation | MySQL | MongoDB refs | AutoSync sync | AutoSync queue | Manual copies |
 |---|---:|---:|---:|---:|---:|
-| Article detail (by slug) | 0.62 / 0.78 ms | 0.77 / 0.92 ms | 0.37 / 0.46 ms | 0.38 / 0.47 ms | 0.40 / 0.48 ms |
-| Category page, first 10 | 1.33 / 1.66 ms | 1.13 / 1.43 ms | 0.76 / 1.01 ms | 0.75 / 1.02 ms | 0.86 / 1.03 ms |
-| Category detail, all its articles | 0.93 / 1.34 ms | 2.43 / 4.07 ms | 1.90 / 2.97 ms | 1.91 / 2.97 ms | 1.94 / 3.00 ms |
-| Create article | 1.83 / 2.27 ms | 0.74 / 0.89 ms | 11.55 / 15.95 ms | 6.44 / 8.29 ms | 2.71 / 3.43 ms |
-| Rename article | 0.97 / 1.28 ms | 0.43 / 0.51 ms | 8.76 / 13.05 ms | 2.96 / 3.55 ms | 1.77 / 2.41 ms |
-| Move to another category | 0.85 / 1.15 ms | 0.54 / 0.62 ms | 14.39 / 20.68 ms | 6.90 / 9.16 ms | 2.54 / 3.56 ms |
-| Rename category | 0.90 / 1.21 ms | 0.41 / 0.49 ms | 19.13 / 31.48 ms | 7.63 / 11.40 ms | 4.14 / 6.84 ms |
-| Delete article | 0.84 / 1.09 ms | 0.70 / 0.84 ms | 6.57 / 9.31 ms | 2.24 / 2.67 ms | 2.28 / 3.06 ms |
+| Article detail (by slug) | 0.82 / 1.01 ms | 0.95 / 1.12 ms | 0.46 / 0.58 ms | 0.46 / 0.58 ms | 0.49 / 0.58 ms |
+| Category page, first 10 | 1.70 / 2.20 ms | 1.47 / 1.91 ms | 1.03 / 1.31 ms | 1.03 / 1.32 ms | 1.09 / 1.35 ms |
+| Category detail, all its articles | 1.10 / 1.39 ms | 2.77 / 4.30 ms | 2.16 / 3.27 ms | 2.15 / 3.27 ms | 2.17 / 3.33 ms |
+| Create article | 2.54 / 3.30 ms | 0.89 / 1.07 ms | 17.91 / 25.60 ms | 7.84 / 10.00 ms | 3.10 / 3.91 ms |
+| Rename article | 1.39 / 2.04 ms | 0.52 / 0.61 ms | 14.23 / 20.92 ms | 3.43 / 3.96 ms | 2.04 / 2.71 ms |
+| Move to another category | 1.16 / 1.74 ms | 0.62 / 0.73 ms | 23.28 / 35.72 ms | 8.34 / 11.02 ms | 2.97 / 3.87 ms |
+| Rename category | 1.21 / 2.64 ms | 0.48 / 0.59 ms | 26.62 / 43.66 ms | 8.59 / 13.52 ms | 4.61 / 7.49 ms |
+| Delete article | 1.20 / 2.19 ms | 0.84 / 1.03 ms | 13.14 / 20.71 ms | 2.77 / 3.28 ms | 2.58 / 3.48 ms |
 
 How to read it:
 
-- AutoSync queue is the time of the call only: the copies are written later by a worker. Until every copy is written (end-to-end consistency) a category rename took 29.86 ms at p50; [BENCHMARK.md](BENCHMARK.md) has the consistency time of every write. Queueing moves the work, it does not remove it.
-- Database commands per call (p50): article detail MySQL 2, MongoDB refs 2, AutoSync sync 1, AutoSync queue 1, Manual copies 1; category rename MySQL 1, MongoDB refs 1, AutoSync sync 6, AutoSync queue 4, Manual copies 2. Embedded copies save the second query of a read and pay one more update per document that holds a copy when a copied field changes; whether that pays off depends on the operation and the size, as the table shows.
+- AutoSync queue is the time of the call only: the copies are written later by a worker. Until every copy is written (end-to-end consistency) a category rename took 38.00 ms at p50; [BENCHMARK.md](BENCHMARK.md) has the consistency time of every write. Queueing moves the work, it does not remove it.
+- Database commands per call (p50): article detail MySQL 2, MongoDB refs 2, AutoSync sync 1, AutoSync queue 1, Manual copies 1; category rename MySQL 1, MongoDB refs 1, AutoSync sync 7, AutoSync queue 4, Manual copies 2. Embedded copies save the second query of a read and pay one more update per document that holds a copy when a copied field changes; whether that pays off depends on the operation and the size, as the table shows.
 - One machine per run, one client, no concurrency: the numbers compare designs, they do not predict your production latency. Every run checks that the five implementations return the same data and keep both directions of every link consistent.
-- v4.1.0 does not keep the order of an EmbedsMany list when a copied source changes (the copy moves to the end; fixed in 4.2.0): the run counted AutoSync sync 4993, AutoSync queue 4993 order-only differences, checked with `--link-order=unordered`.
 <!-- benchmark-summary:end -->
 
 Fairness rules, environment and how to reproduce the run: [BENCHMARK.md](BENCHMARK.md). Figures are published only from committed result files. The package's own `mongo-sync:benchmark` command is a CRUD diagnostic for one model, not this comparison. Guidance for your own models: [docs/4.x/performance.md](docs/4.x/performance.md).

@@ -16,7 +16,7 @@ Evidence: **REPRODUCED** (observed with a test or probe; probes kept outside the
 | R7 | P3 | Dead `$dates` configuration | STATIC | `chore/dates-casts` |
 | E | P3 | Disable target sync per operation (#45/#47) | IMPLEMENTED, merged into `develop` (#94) | `feat/45-target-sync-opt-out` |
 | F | P3 | Advanced analyser | IMPLEMENTED (4.4.0) | `feat/p2-limits-diagnostics` |
-| H | P3 | Reproducible benchmark (#44) | PUBLISHED in 4.5.0 (results of 4.1.0, [BENCHMARK.md](../../BENCHMARK.md)); #44 closed | `docs/44-benchmark-results` |
+| H | P3 | Reproducible benchmark (#44) | PUBLISHED: results of 4.1.0 (in 4.5.0) and of 4.6.0 ([BENCHMARK.md](../../BENCHMARK.md)); #44 closed | `docs/44-benchmark-results` |
 | I | P3 | PHP 8.3 (#82) | STATIC | maintainer decision |
 | D-coalescing | — | Coalescing A -> B -> C | REPRODUCED: no defect | none |
 | F09 | P1 | Durable delivery of background sync (crash between the source write and the enqueue) | REPRODUCED (`tests/Outbox/DurableOutboxTest.php`), IMPLEMENTED opt-in in 4.3.0 ([durable-sync.md](../4.x/durable-sync.md)) | `feat/p1-durable-outbox` |

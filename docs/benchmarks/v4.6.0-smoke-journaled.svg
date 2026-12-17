@@ -1,0 +1,275 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 544" width="900" height="544" font-family="system-ui, -apple-system, Segoe UI, sans-serif" font-size="12" role="img" aria-labelledby="t d">
+<title id="t">Latency per operation, p50 with whisker to p95, log scale</title>
+<desc id="d">smoke profile, seed 42. Values in the CSV and markdown files next to this chart.</desc>
+<style>.bg{fill:#fff}.ink{fill:#191919}.ink2{fill:#666}.grid{stroke:#e7e7e7}.axis{stroke:#c2c2c2}
+.s0{fill:#257de0;stroke:#257de0}.h0{fill:#fff;stroke:#257de0}
+.s1{fill:#f47230;stroke:#f47230}.h1{fill:#fff;stroke:#f47230}
+.s2{fill:#00b894;stroke:#00b894}.h2{fill:#fff;stroke:#00b894}
+.s3{fill:#f2a600;stroke:#f2a600}.h3{fill:#fff;stroke:#f2a600}
+.s4{fill:#ee7fac;stroke:#ee7fac}.h4{fill:#fff;stroke:#ee7fac}
+@media (prefers-color-scheme: dark){.bg{fill:#191919}.ink{fill:#efefef}.ink2{fill:#9c9c9c}.grid{stroke:#303030}.axis{stroke:#474747}
+.s0{fill:#338ced;stroke:#338ced}.h0{fill:#191919;stroke:#338ced}
+.s1{fill:#e76624;stroke:#e76624}.h1{fill:#191919;stroke:#e76624}
+.s2{fill:#00a888;stroke:#00a888}.h2{fill:#191919;stroke:#00a888}
+.s3{fill:#d28e05;stroke:#d28e05}.h3{fill:#191919;stroke:#d28e05}
+.s4{fill:#e24d8b;stroke:#e24d8b}.h4{fill:#191919;stroke:#e24d8b}
+}</style>
+<rect class="bg" width="900" height="544"/>
+<text class="ink" x="16" y="26" font-size="15" font-weight="600">Latency per operation (ms, log scale): dot = p50, line = p50 to p95</text>
+<text class="ink2" x="16" y="44">smoke profile, seed 42, 2026-12-16. Hollow triangle: queued AutoSync, p50 time until the worker finished the write.</text>
+<circle class="s0" cx="22.0" cy="66.0" r="4.5" stroke-width="1"/>
+<text class="ink2" x="32" y="70">mysql</text>
+<rect class="s1" x="76.5" y="61.5" width="9.0" height="9.0" rx="1" stroke-width="1"/>
+<text class="ink2" x="91" y="70">mongodb_referenced</text>
+<path class="s2" d="M231.0 60.5l5.5 5.5l-5.5 5.5l-5.5 -5.5z" stroke-width="1"/>
+<text class="ink2" x="241" y="70">mongodb_autosync</text>
+<path class="s3" d="M367.0 60.5L372.5 70.5L361.5 70.5z" stroke-width="1.5"/>
+<text class="ink2" x="377" y="70">mongodb_autosync_queue</text>
+<path class="s4" d="M540.5 64.4H543.4V61.5H546.6V64.4H549.5V67.6H546.6V70.5H543.4V67.6H540.5z" stroke-width="0.5"/>
+<text class="ink2" x="555" y="70">mongodb_manual</text>
+<text class="ink" x="16" y="104" font-weight="600">1,000 articles, 20 categories, 2 link(s) per article: 100 samples x 5 repetition(s)</text>
+<line class="grid" x1="200.0" x2="200.0" y1="120" y2="484"/>
+<text class="ink2" x="200.0" y="500" text-anchor="middle">0.1</text>
+<line class="grid" x1="367.5" x2="367.5" y1="120" y2="484"/>
+<text class="ink2" x="367.5" y="500" text-anchor="middle">1</text>
+<line class="grid" x1="535.0" x2="535.0" y1="120" y2="484"/>
+<text class="ink2" x="535.0" y="500" text-anchor="middle">10.0</text>
+<line class="grid" x1="702.5" x2="702.5" y1="120" y2="484"/>
+<text class="ink2" x="702.5" y="500" text-anchor="middle">100</text>
+<line class="grid" x1="870.0" x2="870.0" y1="120" y2="484"/>
+<text class="ink2" x="870.0" y="500" text-anchor="middle">1000</text>
+<line class="axis" x1="200" x2="870" y1="484" y2="484"/>
+<text class="ink" x="190" y="133.0" text-anchor="end" dominant-baseline="middle">Article detail (by slug)</text>
+<g><title>mysql, Article detail (by slug): p50 0.83 ms, p95 1.04 ms, p99 1.14 ms</title>
+<line class="s0" x1="353.9" x2="370.6" y1="126.0" y2="126.0" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+<circle class="s0" cx="353.9" cy="126.0" r="4.5" stroke-width="1"/></g>
+<g><title>mongodb_referenced, Article detail (by slug): p50 0.95 ms, p95 1.12 ms, p99 1.25 ms</title>
+<line class="s1" x1="363.5" x2="375.5" y1="129.5" y2="129.5" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+<rect class="s1" x="359.0" y="125.0" width="9.0" height="9.0" rx="1" stroke-width="1"/></g>
+<g><title>mongodb_autosync, Article detail (by slug): p50 0.46 ms, p95 0.57 ms, p99 0.63 ms</title>
+<line class="s2" x1="310.2" x2="326.9" y1="133.0" y2="133.0" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+<path class="s2" d="M310.2 127.5l5.5 5.5l-5.5 5.5l-5.5 -5.5z" stroke-width="1"/></g>
+<g><title>mongodb_autosync_queue, Article detail (by slug): p50 0.45 ms, p95 0.57 ms, p99 0.63 ms</title>
+<line class="s3" x1="310.1" x2="327.1" y1="136.5" y2="136.5" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+<path class="s3" d="M310.1 131.0L315.6 141.0L304.6 141.0z" stroke-width="1.5"/></g>
+<g><title>mongodb_manual, Article detail (by slug): p50 0.49 ms, p95 0.58 ms, p99 0.62 ms</title>
+<line class="s4" x1="315.0" x2="328.0" y1="140.0" y2="140.0" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+<path class="s4" d="M310.5 138.4H313.4V135.5H316.6V138.4H319.5V141.6H316.6V144.5H313.4V141.6H310.5z" stroke-width="0.5"/></g>
+<text class="ink" x="190" y="159.0" text-anchor="end" dominant-baseline="middle">Article by primary key</text>
+<g><title>mysql, Article by primary key: p50 0.83 ms, p95 1.03 ms, p99 1.13 ms</title>
+<line class="s0" x1="354.3" x2="369.9" y1="152.0" y2="152.0" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+<circle class="s0" cx="354.3" cy="152.0" r="4.5" stroke-width="1"/></g>
+<g><title>mongodb_referenced, Article by primary key: p50 0.92 ms, p95 1.07 ms, p99 1.14 ms</title>
+<line class="s1" x1="361.4" x2="372.6" y1="155.5" y2="155.5" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+<rect class="s1" x="356.9" y="151.0" width="9.0" height="9.0" rx="1" stroke-width="1"/></g>
+<g><title>mongodb_autosync, Article by primary key: p50 0.43 ms, p95 0.54 ms, p99 0.6 ms</title>
+<line class="s2" x1="305.6" x2="323.2" y1="159.0" y2="159.0" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+<path class="s2" d="M305.6 153.5l5.5 5.5l-5.5 5.5l-5.5 -5.5z" stroke-width="1"/></g>
+<g><title>mongodb_autosync_queue, Article by primary key: p50 0.43 ms, p95 0.54 ms, p99 0.58 ms</title>
+<line class="s3" x1="305.8" x2="322.4" y1="162.5" y2="162.5" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+<path class="s3" d="M305.8 157.0L311.3 167.0L300.3 167.0z" stroke-width="1.5"/></g>
+<g><title>mongodb_manual, Article by primary key: p50 0.45 ms, p95 0.56 ms, p99 0.62 ms</title>
+<line class="s4" x1="309.9" x2="325.6" y1="166.0" y2="166.0" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+<path class="s4" d="M305.4 164.4H308.3V161.5H311.5V164.4H314.4V167.6H311.5V170.5H308.3V167.6H305.4z" stroke-width="0.5"/></g>
+<text class="ink" x="190" y="185.0" text-anchor="end" dominant-baseline="middle">Category page, first 10</text>
+<g><title>mysql, Category page, first 10: p50 1.68 ms, p95 2.13 ms, p99 2.58 ms</title>
+<line class="s0" x1="405.4" x2="422.5" y1="178.0" y2="178.0" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+<circle class="s0" cx="405.4" cy="178.0" r="4.5" stroke-width="1"/></g>
+<g><title>mongodb_referenced, Category page, first 10: p50 1.44 ms, p95 1.78 ms, p99 2.14 ms</title>
+<line class="s1" x1="393.8" x2="409.4" y1="181.5" y2="181.5" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+<rect class="s1" x="389.3" y="177.0" width="9.0" height="9.0" rx="1" stroke-width="1"/></g>
+<g><title>mongodb_autosync, Category page, first 10: p50 1 ms, p95 1.24 ms, p99 1.39 ms</title>
+<line class="s2" x1="367.6" x2="383.0" y1="185.0" y2="185.0" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+<path class="s2" d="M367.6 179.5l5.5 5.5l-5.5 5.5l-5.5 -5.5z" stroke-width="1"/></g>
+<g><title>mongodb_autosync_queue, Category page, first 10: p50 1.02 ms, p95 1.28 ms, p99 1.44 ms</title>
+<line class="s3" x1="368.9" x2="385.2" y1="188.5" y2="188.5" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+<path class="s3" d="M368.9 183.0L374.4 193.0L363.4 193.0z" stroke-width="1.5"/></g>
+<g><title>mongodb_manual, Category page, first 10: p50 1.06 ms, p95 1.28 ms, p99 1.47 ms</title>
+<line class="s4" x1="371.5" x2="385.3" y1="192.0" y2="192.0" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+<path class="s4" d="M367.0 190.4H369.9V187.5H373.1V190.4H376.0V193.6H373.1V196.5H369.9V193.6H367.0z" stroke-width="0.5"/></g>
+<text class="ink" x="190" y="211.0" text-anchor="end" dominant-baseline="middle">Date filter, page 3</text>
+<g><title>mysql, Date filter, page 3: p50 1.05 ms, p95 1.34 ms, p99 1.71 ms</title>
+<line class="s0" x1="370.9" x2="388.6" y1="204.0" y2="204.0" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+<circle class="s0" cx="370.9" cy="204.0" r="4.5" stroke-width="1"/></g>
+<g><title>mongodb_referenced, Date filter, page 3: p50 1.41 ms, p95 1.84 ms, p99 2.39 ms</title>
+<line class="s1" x1="392.7" x2="411.7" y1="207.5" y2="207.5" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+<rect class="s1" x="388.2" y="203.0" width="9.0" height="9.0" rx="1" stroke-width="1"/></g>
+<g><title>mongodb_autosync, Date filter, page 3: p50 0.85 ms, p95 1.14 ms, p99 1.49 ms</title>
+<line class="s2" x1="355.3" x2="377.1" y1="211.0" y2="211.0" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+<path class="s2" d="M355.3 205.5l5.5 5.5l-5.5 5.5l-5.5 -5.5z" stroke-width="1"/></g>
+<g><title>mongodb_autosync_queue, Date filter, page 3: p50 0.86 ms, p95 1.1 ms, p99 1.23 ms</title>
+<line class="s3" x1="356.8" x2="374.3" y1="214.5" y2="214.5" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+<path class="s3" d="M356.8 209.0L362.3 219.0L351.3 219.0z" stroke-width="1.5"/></g>
+<g><title>mongodb_manual, Date filter, page 3: p50 0.89 ms, p95 1.13 ms, p99 1.3 ms</title>
+<line class="s4" x1="358.8" x2="376.1" y1="218.0" y2="218.0" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+<path class="s4" d="M354.3 216.4H357.2V213.5H360.4V216.4H363.3V219.6H360.4V222.5H357.2V219.6H354.3z" stroke-width="0.5"/></g>
+<text class="ink" x="190" y="237.0" text-anchor="end" dominant-baseline="middle">Article list, first 10</text>
+<g><title>mysql, Article list, first 10: p50 0.97 ms, p95 1.21 ms, p99 1.39 ms</title>
+<line class="s0" x1="365.2" x2="381.4" y1="230.0" y2="230.0" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+<circle class="s0" cx="365.2" cy="230.0" r="4.5" stroke-width="1"/></g>
+<g><title>mongodb_referenced, Article list, first 10: p50 1.31 ms, p95 1.54 ms, p99 1.76 ms</title>
+<line class="s1" x1="387.4" x2="399.0" y1="233.5" y2="233.5" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+<rect class="s1" x="382.9" y="229.0" width="9.0" height="9.0" rx="1" stroke-width="1"/></g>
+<g><title>mongodb_autosync, Article list, first 10: p50 0.75 ms, p95 0.94 ms, p99 1.1 ms</title>
+<line class="s2" x1="346.8" x2="362.7" y1="237.0" y2="237.0" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+<path class="s2" d="M346.8 231.5l5.5 5.5l-5.5 5.5l-5.5 -5.5z" stroke-width="1"/></g>
+<g><title>mongodb_autosync_queue, Article list, first 10: p50 0.76 ms, p95 0.93 ms, p99 1.11 ms</title>
+<line class="s3" x1="347.4" x2="362.2" y1="240.5" y2="240.5" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+<path class="s3" d="M347.4 235.0L352.9 245.0L341.9 245.0z" stroke-width="1.5"/></g>
+<g><title>mongodb_manual, Article list, first 10: p50 0.78 ms, p95 0.98 ms, p99 1.13 ms</title>
+<line class="s4" x1="349.8" x2="365.7" y1="244.0" y2="244.0" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+<path class="s4" d="M345.3 242.4H348.2V239.5H351.4V242.4H354.3V245.6H351.4V248.5H348.2V245.6H345.3z" stroke-width="0.5"/></g>
+<text class="ink" x="190" y="263.0" text-anchor="end" dominant-baseline="middle">Category detail, all its articles</text>
+<g><title>mysql, Category detail, all its articles: p50 1.07 ms, p95 1.34 ms, p99 1.49 ms</title>
+<line class="s0" x1="372.5" x2="388.7" y1="256.0" y2="256.0" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+<circle class="s0" cx="372.5" cy="256.0" r="4.5" stroke-width="1"/></g>
+<g><title>mongodb_referenced, Category detail, all its articles: p50 2.74 ms, p95 4.3 ms, p99 4.48 ms</title>
+<line class="s1" x1="440.7" x2="473.5" y1="259.5" y2="259.5" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+<rect class="s1" x="436.2" y="255.0" width="9.0" height="9.0" rx="1" stroke-width="1"/></g>
+<g><title>mongodb_autosync, Category detail, all its articles: p50 2.14 ms, p95 3.22 ms, p99 3.45 ms</title>
+<line class="s2" x1="422.9" x2="452.7" y1="263.0" y2="263.0" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+<path class="s2" d="M422.9 257.5l5.5 5.5l-5.5 5.5l-5.5 -5.5z" stroke-width="1"/></g>
+<g><title>mongodb_autosync_queue, Category detail, all its articles: p50 2.13 ms, p95 3.2 ms, p99 3.44 ms</title>
+<line class="s3" x1="422.4" x2="452.2" y1="266.5" y2="266.5" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+<path class="s3" d="M422.4 261.0L427.9 271.0L416.9 271.0z" stroke-width="1.5"/></g>
+<g><title>mongodb_manual, Category detail, all its articles: p50 2.16 ms, p95 3.25 ms, p99 3.51 ms</title>
+<line class="s4" x1="423.6" x2="453.2" y1="270.0" y2="270.0" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+<path class="s4" d="M419.1 268.4H422.0V265.5H425.2V268.4H428.1V271.6H425.2V274.5H422.0V271.6H419.1z" stroke-width="0.5"/></g>
+<text class="ink" x="190" y="289.0" text-anchor="end" dominant-baseline="middle">Create article</text>
+<g><title>mysql, Create article: p50 2.45 ms, p95 2.98 ms, p99 4.33 ms</title>
+<line class="s0" x1="432.7" x2="447.0" y1="282.0" y2="282.0" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+<circle class="s0" cx="432.7" cy="282.0" r="4.5" stroke-width="1"/></g>
+<g><title>mongodb_referenced, Create article: p50 1.34 ms, p95 1.75 ms, p99 2.33 ms</title>
+<line class="s1" x1="388.7" x2="408.3" y1="285.5" y2="285.5" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+<rect class="s1" x="384.2" y="281.0" width="9.0" height="9.0" rx="1" stroke-width="1"/></g>
+<g><title>mongodb_autosync, Create article: p50 19.4 ms, p95 30.0 ms, p99 35.2 ms</title>
+<line class="s2" x1="583.2" x2="614.9" y1="289.0" y2="289.0" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+<path class="s2" d="M583.2 283.5l5.5 5.5l-5.5 5.5l-5.5 -5.5z" stroke-width="1"/></g>
+<g><title>mongodb_autosync_queue, Create article: p50 8.68 ms, p95 11.6 ms, p99 22.1 ms</title>
+<line class="s3" x1="524.7" x2="545.9" y1="292.5" y2="292.5" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+<path class="s3" d="M524.7 287.0L530.2 297.0L519.2 297.0z" stroke-width="1.5"/></g>
+<g><title>mongodb_autosync_queue, Create article: consistent after p50 29.9 ms, p95 41.1 ms</title><path class="h3" d="M614.7 287.0L620.2 297.0L609.2 297.0z" stroke-width="1.5"/></g>
+<g><title>mongodb_manual, Create article: p50 4.18 ms, p95 5.67 ms, p99 8.95 ms</title>
+<line class="s4" x1="471.6" x2="493.8" y1="296.0" y2="296.0" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+<path class="s4" d="M467.1 294.4H470.0V291.5H473.2V294.4H476.1V297.6H473.2V300.5H470.0V297.6H467.1z" stroke-width="0.5"/></g>
+<text class="ink" x="190" y="315.0" text-anchor="end" dominant-baseline="middle">Import a batch</text>
+<g><title>mysql, Import a batch: p50 3.55 ms, p95 4.4 ms, p99 8.74 ms</title>
+<line class="s0" x1="459.6" x2="475.2" y1="308.0" y2="308.0" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+<circle class="s0" cx="459.6" cy="308.0" r="4.5" stroke-width="1"/></g>
+<g><title>mongodb_referenced, Import a batch: p50 2.13 ms, p95 2.45 ms, p99 3.01 ms</title>
+<line class="s1" x1="422.4" x2="432.7" y1="311.5" y2="311.5" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+<rect class="s1" x="417.9" y="307.0" width="9.0" height="9.0" rx="1" stroke-width="1"/></g>
+<g><title>mongodb_autosync, Import a batch: p50 210 ms, p95 272 ms, p99 303 ms</title>
+<line class="s2" x1="756.4" x2="775.3" y1="315.0" y2="315.0" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+<path class="s2" d="M756.4 309.5l5.5 5.5l-5.5 5.5l-5.5 -5.5z" stroke-width="1"/></g>
+<g><title>mongodb_autosync_queue, Import a batch: p50 101 ms, p95 125 ms, p99 135 ms</title>
+<line class="s3" x1="703.3" x2="718.5" y1="318.5" y2="318.5" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+<path class="s3" d="M703.3 313.0L708.8 323.0L697.8 323.0z" stroke-width="1.5"/></g>
+<g><title>mongodb_autosync_queue, Import a batch: consistent after p50 195 ms, p95 240 ms</title><path class="h3" d="M751.0 313.0L756.5 323.0L745.5 323.0z" stroke-width="1.5"/></g>
+<g><title>mongodb_manual, Import a batch: p50 16.4 ms, p95 23.8 ms, p99 26.3 ms</title>
+<line class="s4" x1="571.2" x2="598.2" y1="322.0" y2="322.0" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+<path class="s4" d="M566.7 320.4H569.6V317.5H572.8V320.4H575.7V323.6H572.8V326.5H569.6V323.6H566.7z" stroke-width="0.5"/></g>
+<text class="ink" x="190" y="341.0" text-anchor="end" dominant-baseline="middle">Rename article</text>
+<g><title>mysql, Rename article: p50 1.3 ms, p95 1.8 ms, p99 3.75 ms</title>
+<line class="s0" x1="386.6" x2="410.4" y1="334.0" y2="334.0" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+<circle class="s0" cx="386.6" cy="334.0" r="4.5" stroke-width="1"/></g>
+<g><title>mongodb_referenced, Rename article: p50 0.74 ms, p95 1.05 ms, p99 1.41 ms</title>
+<line class="s1" x1="345.6" x2="370.9" y1="337.5" y2="337.5" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+<rect class="s1" x="341.1" y="333.0" width="9.0" height="9.0" rx="1" stroke-width="1"/></g>
+<g><title>mongodb_autosync, Rename article: p50 15.2 ms, p95 23.5 ms, p99 29.8 ms</title>
+<line class="s2" x1="565.6" x2="597.2" y1="341.0" y2="341.0" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+<path class="s2" d="M565.6 335.5l5.5 5.5l-5.5 5.5l-5.5 -5.5z" stroke-width="1"/></g>
+<g><title>mongodb_autosync_queue, Rename article: p50 3.97 ms, p95 4.66 ms, p99 6.19 ms</title>
+<line class="s3" x1="467.9" x2="479.4" y1="344.5" y2="344.5" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+<path class="s3" d="M467.9 339.0L473.4 349.0L462.4 349.0z" stroke-width="1.5"/></g>
+<g><title>mongodb_autosync_queue, Rename article: consistent after p50 25.8 ms, p95 35.7 ms</title><path class="h3" d="M604.1 339.0L609.6 349.0L598.6 349.0z" stroke-width="1.5"/></g>
+<g><title>mongodb_manual, Rename article: p50 2.93 ms, p95 4.19 ms, p99 10.1 ms</title>
+<line class="s4" x1="445.8" x2="471.7" y1="348.0" y2="348.0" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+<path class="s4" d="M441.3 346.4H444.2V343.5H447.4V346.4H450.3V349.6H447.4V352.5H444.2V349.6H441.3z" stroke-width="0.5"/></g>
+<text class="ink" x="190" y="367.0" text-anchor="end" dominant-baseline="middle">Move to another category</text>
+<g><title>mysql, Move to another category: p50 1.09 ms, p95 1.48 ms, p99 1.84 ms</title>
+<line class="s0" x1="373.6" x2="395.8" y1="360.0" y2="360.0" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+<circle class="s0" cx="373.6" cy="360.0" r="4.5" stroke-width="1"/></g>
+<g><title>mongodb_referenced, Move to another category: p50 0.8 ms, p95 1.04 ms, p99 1.8 ms</title>
+<line class="s1" x1="351.3" x2="370.4" y1="363.5" y2="363.5" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+<rect class="s1" x="346.8" y="359.0" width="9.0" height="9.0" rx="1" stroke-width="1"/></g>
+<g><title>mongodb_autosync, Move to another category: p50 24.9 ms, p95 38.3 ms, p99 43.8 ms</title>
+<line class="s2" x1="601.4" x2="632.6" y1="367.0" y2="367.0" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+<path class="s2" d="M601.4 361.5l5.5 5.5l-5.5 5.5l-5.5 -5.5z" stroke-width="1"/></g>
+<g><title>mongodb_autosync_queue, Move to another category: p50 8.97 ms, p95 12.3 ms, p99 14.8 ms</title>
+<line class="s3" x1="527.1" x2="549.9" y1="370.5" y2="370.5" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+<path class="s3" d="M527.1 365.0L532.6 375.0L521.6 375.0z" stroke-width="1.5"/></g>
+<g><title>mongodb_autosync_queue, Move to another category: consistent after p50 34.0 ms, p95 51.1 ms</title><path class="h3" d="M624.0 365.0L629.5 375.0L618.5 375.0z" stroke-width="1.5"/></g>
+<g><title>mongodb_manual, Move to another category: p50 4.24 ms, p95 5.69 ms, p99 9.01 ms</title>
+<line class="s4" x1="472.6" x2="494.0" y1="374.0" y2="374.0" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+<path class="s4" d="M468.1 372.4H471.0V369.5H474.2V372.4H477.1V375.6H474.2V378.5H471.0V375.6H468.1z" stroke-width="0.5"/></g>
+<text class="ink" x="190" y="393.0" text-anchor="end" dominant-baseline="middle">Bulk reschedule</text>
+<g><title>mysql, Bulk reschedule: p50 1.48 ms, p95 1.93 ms, p99 2.12 ms</title>
+<line class="s0" x1="396.1" x2="415.4" y1="386.0" y2="386.0" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+<circle class="s0" cx="396.1" cy="386.0" r="4.5" stroke-width="1"/></g>
+<g><title>mongodb_referenced, Bulk reschedule: p50 1.03 ms, p95 1.36 ms, p99 1.64 ms</title>
+<line class="s1" x1="369.4" x2="390.0" y1="389.5" y2="389.5" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+<rect class="s1" x="364.9" y="385.0" width="9.0" height="9.0" rx="1" stroke-width="1"/></g>
+<g><title>mongodb_autosync, Bulk reschedule: p50 95.7 ms, p95 114 ms, p99 132 ms</title>
+<line class="s2" x1="699.3" x2="712.0" y1="393.0" y2="393.0" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+<path class="s2" d="M699.3 387.5l5.5 5.5l-5.5 5.5l-5.5 -5.5z" stroke-width="1"/></g>
+<g><title>mongodb_autosync_queue, Bulk reschedule: p50 17.4 ms, p95 20.8 ms, p99 24.5 ms</title>
+<line class="s3" x1="575.1" x2="588.1" y1="396.5" y2="396.5" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+<path class="s3" d="M575.1 391.0L580.6 401.0L569.6 401.0z" stroke-width="1.5"/></g>
+<g><title>mongodb_autosync_queue, Bulk reschedule: consistent after p50 116 ms, p95 137 ms</title><path class="h3" d="M713.6 391.0L719.1 401.0L708.1 401.0z" stroke-width="1.5"/></g>
+<g><title>mongodb_manual, Bulk reschedule: p50 3.63 ms, p95 6.02 ms, p99 7.42 ms</title>
+<line class="s4" x1="461.3" x2="498.1" y1="400.0" y2="400.0" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+<path class="s4" d="M456.8 398.4H459.7V395.5H462.9V398.4H465.8V401.6H462.9V404.5H459.7V401.6H456.8z" stroke-width="0.5"/></g>
+<text class="ink" x="190" y="419.0" text-anchor="end" dominant-baseline="middle">Rename category</text>
+<g><title>mysql, Rename category: p50 1.16 ms, p95 1.56 ms, p99 2.03 ms</title>
+<line class="s0" x1="378.2" x2="399.7" y1="412.0" y2="412.0" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+<circle class="s0" cx="378.2" cy="412.0" r="4.5" stroke-width="1"/></g>
+<g><title>mongodb_referenced, Rename category: p50 0.68 ms, p95 0.97 ms, p99 1.15 ms</title>
+<line class="s1" x1="339.9" x2="365.4" y1="415.5" y2="415.5" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+<rect class="s1" x="335.4" y="411.0" width="9.0" height="9.0" rx="1" stroke-width="1"/></g>
+<g><title>mongodb_autosync, Rename category: p50 28.7 ms, p95 43.7 ms, p99 51.2 ms</title>
+<line class="s2" x1="611.7" x2="642.3" y1="419.0" y2="419.0" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+<path class="s2" d="M611.7 413.5l5.5 5.5l-5.5 5.5l-5.5 -5.5z" stroke-width="1"/></g>
+<g><title>mongodb_autosync_queue, Rename category: p50 9.69 ms, p95 15.1 ms, p99 22.8 ms</title>
+<line class="s3" x1="532.7" x2="564.8" y1="422.5" y2="422.5" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+<path class="s3" d="M532.7 417.0L538.2 427.0L527.2 427.0z" stroke-width="1.5"/></g>
+<g><title>mongodb_autosync_queue, Rename category: consistent after p50 41.5 ms, p95 60.2 ms</title><path class="h3" d="M638.6 417.0L644.1 427.0L633.1 427.0z" stroke-width="1.5"/></g>
+<g><title>mongodb_manual, Rename category: p50 5.81 ms, p95 9.37 ms, p99 13.2 ms</title>
+<line class="s4" x1="495.4" x2="530.3" y1="426.0" y2="426.0" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+<path class="s4" d="M490.9 424.4H493.8V421.5H497.0V424.4H499.9V427.6H497.0V430.5H493.8V427.6H490.9z" stroke-width="0.5"/></g>
+<text class="ink" x="190" y="445.0" text-anchor="end" dominant-baseline="middle">Delete article</text>
+<g><title>mysql, Delete article: p50 1.16 ms, p95 1.51 ms, p99 1.66 ms</title>
+<line class="s0" x1="378.5" x2="397.2" y1="438.0" y2="438.0" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+<circle class="s0" cx="378.5" cy="438.0" r="4.5" stroke-width="1"/></g>
+<g><title>mongodb_referenced, Delete article: p50 1.09 ms, p95 1.37 ms, p99 1.78 ms</title>
+<line class="s1" x1="373.8" x2="390.6" y1="441.5" y2="441.5" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+<rect class="s1" x="369.3" y="437.0" width="9.0" height="9.0" rx="1" stroke-width="1"/></g>
+<g><title>mongodb_autosync, Delete article: p50 14.0 ms, p95 21.9 ms, p99 29.0 ms</title>
+<line class="s2" x1="559.6" x2="592.0" y1="445.0" y2="445.0" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+<path class="s2" d="M559.6 439.5l5.5 5.5l-5.5 5.5l-5.5 -5.5z" stroke-width="1"/></g>
+<g><title>mongodb_autosync_queue, Delete article: p50 3.17 ms, p95 3.76 ms, p99 4.33 ms</title>
+<line class="s3" x1="451.3" x2="463.8" y1="448.5" y2="448.5" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+<path class="s3" d="M451.3 443.0L456.8 453.0L445.8 453.0z" stroke-width="1.5"/></g>
+<g><title>mongodb_autosync_queue, Delete article: consistent after p50 24.3 ms, p95 35.5 ms</title><path class="h3" d="M599.7 443.0L605.2 453.0L594.2 453.0z" stroke-width="1.5"/></g>
+<g><title>mongodb_manual, Delete article: p50 3.43 ms, p95 4.94 ms, p99 7.22 ms</title>
+<line class="s4" x1="457.1" x2="483.7" y1="452.0" y2="452.0" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+<path class="s4" d="M452.6 450.4H455.5V447.5H458.7V450.4H461.6V453.6H458.7V456.5H455.5V453.6H452.6z" stroke-width="0.5"/></g>
+<text class="ink" x="190" y="471.0" text-anchor="end" dominant-baseline="middle">Bulk delete</text>
+<g><title>mysql, Bulk delete: p50 1.46 ms, p95 1.91 ms, p99 2.21 ms</title>
+<line class="s0" x1="394.9" x2="414.4" y1="464.0" y2="464.0" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+<circle class="s0" cx="394.9" cy="464.0" r="4.5" stroke-width="1"/></g>
+<g><title>mongodb_referenced, Bulk delete: p50 1.38 ms, p95 1.74 ms, p99 1.99 ms</title>
+<line class="s1" x1="390.8" x2="407.7" y1="467.5" y2="467.5" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+<rect class="s1" x="386.3" y="463.0" width="9.0" height="9.0" rx="1" stroke-width="1"/></g>
+<g><title>mongodb_autosync, Bulk delete: p50 62.8 ms, p95 115 ms, p99 137 ms</title>
+<line class="s2" x1="668.7" x2="712.7" y1="471.0" y2="471.0" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+<path class="s2" d="M668.7 465.5l5.5 5.5l-5.5 5.5l-5.5 -5.5z" stroke-width="1"/></g>
+<g><title>mongodb_autosync_queue, Bulk delete: p50 16.8 ms, p95 20.6 ms, p99 25.0 ms</title>
+<line class="s3" x1="572.7" x2="587.5" y1="474.5" y2="474.5" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+<path class="s3" d="M572.7 469.0L578.2 479.0L567.2 479.0z" stroke-width="1.5"/></g>
+<g><title>mongodb_autosync_queue, Bulk delete: consistent after p50 81.4 ms, p95 135 ms</title><path class="h3" d="M687.5 469.0L693.0 479.0L682.0 479.0z" stroke-width="1.5"/></g>
+<g><title>mongodb_manual, Bulk delete: p50 7.66 ms, p95 15.6 ms, p99 17.2 ms</title>
+<line class="s4" x1="515.6" x2="567.5" y1="478.0" y2="478.0" stroke-width="2" stroke-linecap="round" opacity="0.55"/>
+<path class="s4" d="M511.1 476.4H514.0V473.5H517.2V476.4H520.1V479.6H517.2V482.5H514.0V479.6H511.1z" stroke-width="0.5"/></g>
+<text class="ink2" x="535" y="518" text-anchor="middle">milliseconds per call (log scale)</text>
+</svg>

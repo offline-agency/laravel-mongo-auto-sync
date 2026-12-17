@@ -1,0 +1,2806 @@
+{
+    "schema": 2,
+    "profile": "large",
+    "seed": 42,
+    "generated_at": "2026-12-17T01:24:46+00:00",
+    "duration_s": 6176.2,
+    "status": "passed",
+    "errors": 0,
+    "timeouts": 0,
+    "command": "php artisan blog:benchmark --profile=large --seed=42 --repeat=1 --durability=default",
+    "link_order": "strict",
+    "durability": "default",
+    "environment": {
+        "php": "8.5.13",
+        "ext_mongodb": "2.5.10",
+        "opcache": false,
+        "xdebug": "not loaded",
+        "memory_limit": "4G",
+        "packages": {
+            "laravel/framework": {
+                "version": "v13.46.0",
+                "reference": "7129f8a374a0fa604800440050edb827a3d9113e"
+            },
+            "mongodb/laravel-mongodb": {
+                "version": "5.13.1",
+                "reference": "99157d9ca72007f6e4b5fa888f722b1f6bd54aa7"
+            },
+            "mongodb/mongodb": {
+                "version": "2.5.2",
+                "reference": "a5d06521aedbb8d5744ed17c83cbdcb1b195607b"
+            },
+            "offline-agency/laravel-mongo-auto-sync": {
+                "version": "v4.6.0",
+                "reference": "0ffffd2a14fa4ab572b8d64ab6a8fe3d231af49d"
+            }
+        },
+        "blog_commit": "eb0087b687957df530b274385cbb326b08e9be67",
+        "hardware": {
+            "os": "Linux 7.0.0-1024-azure x86_64",
+            "cpu": "AMD EPYC 9V45 96-Core Processor",
+            "cores": 4,
+            "memory_gb": 15.6
+        },
+        "host": "GitHub Actions ubuntu-latest hosted runner (shared virtual machine; one profile per runner)",
+        "parameters": {
+            "articles": 100000,
+            "scales": [
+                {
+                    "categories": 2000,
+                    "links": 2
+                }
+            ],
+            "warmup": 100,
+            "samples": 5000,
+            "bulk_size": 5,
+            "batch_size": 10,
+            "repeat": 1,
+            "worker_sleep_s": 0.01,
+            "queue_timeout_s": 60.0
+        }
+    },
+    "adapters": {
+        "mysql": {
+            "description": "MySQL, Laravel query builder on normalised tables with an indexed article_category pivot",
+            "server": "MySQL 8.4.13",
+            "engine": "InnoDB",
+            "durability": {
+                "innodb_flush_log_at_trx_commit": "1",
+                "sync_binlog": "1",
+                "log_bin": "ON"
+            },
+            "transaction_isolation": "REPEATABLE-READ",
+            "innodb_buffer_pool_size": 134217728,
+            "database": "blog_bench",
+            "indexes": {
+                "articles": [
+                    "PRIMARY (id)",
+                    "UNIQUE (slug)",
+                    "(publication_date, id)"
+                ],
+                "categories": [
+                    "PRIMARY (id)",
+                    "UNIQUE (slug)"
+                ],
+                "article_category": [
+                    "PRIMARY (article_id, category_id)",
+                    "(category_id, article_id)",
+                    "FK cascade to articles and categories"
+                ],
+                "comments": [
+                    "PRIMARY (id)",
+                    "FK (article_id) cascade"
+                ]
+            }
+        },
+        "mongodb_referenced": {
+            "description": "MongoDB, laravel-mongodb query builder without the package: articles reference categories by id, no copies",
+            "server": "MongoDB 8.0.40",
+            "topology": "standalone",
+            "write_concern": "not reported (getDefaultRWConcern unavailable)",
+            "client_write_concern": "none set",
+            "database": "blog_bench_plain",
+            "indexes": {
+                "articles": [
+                    {
+                        "key": {
+                            "slug.en": 1
+                        },
+                        "name": "slug_unique",
+                        "unique": true
+                    },
+                    {
+                        "key": {
+                            "publication_date": -1,
+                            "autoincrement_id": -1
+                        },
+                        "name": "publication_order"
+                    },
+                    {
+                        "key": {
+                            "category_ids": 1,
+                            "publication_date": -1,
+                            "autoincrement_id": -1
+                        },
+                        "name": "category_page"
+                    },
+                    {
+                        "key": {
+                            "autoincrement_id": 1
+                        },
+                        "name": "number_unique",
+                        "unique": true
+                    }
+                ],
+                "categories": [
+                    {
+                        "key": {
+                            "slug.en": 1
+                        },
+                        "name": "slug_unique",
+                        "unique": true
+                    }
+                ],
+                "comments": [
+                    {
+                        "key": {
+                            "article_id": 1,
+                            "created_at": 1
+                        },
+                        "name": "article_comments"
+                    }
+                ]
+            }
+        },
+        "mongodb_autosync": {
+            "description": "MongoDB, laravel-mongo-auto-sync: storeWithSync/updateWithSync/destroyWithSync write the target copies inside the call",
+            "server": "MongoDB 8.0.40",
+            "topology": "standalone",
+            "write_concern": "not reported (getDefaultRWConcern unavailable)",
+            "client_write_concern": "none set",
+            "read_preference": "primary",
+            "database": "blog_bench_autosync",
+            "indexes": {
+                "articles": [
+                    {
+                        "key": {
+                            "slug.en": 1
+                        },
+                        "name": "slug_unique",
+                        "unique": true
+                    },
+                    {
+                        "key": {
+                            "publication_date": -1,
+                            "autoincrement_id": -1
+                        },
+                        "name": "publication_order"
+                    },
+                    {
+                        "key": {
+                            "categories.slug.en": 1,
+                            "publication_date": -1,
+                            "autoincrement_id": -1
+                        },
+                        "name": "category_page"
+                    },
+                    {
+                        "key": {
+                            "autoincrement_id": 1
+                        },
+                        "name": "number_unique",
+                        "unique": true
+                    }
+                ],
+                "categories": [
+                    {
+                        "key": {
+                            "slug.en": 1
+                        },
+                        "name": "slug_unique",
+                        "unique": true
+                    },
+                    {
+                        "key": {
+                            "articles.ref_id": 1
+                        },
+                        "name": "article_copies"
+                    }
+                ],
+                "comments": [
+                    {
+                        "key": {
+                            "article_id": 1,
+                            "created_at": 1
+                        },
+                        "name": "article_comments"
+                    }
+                ]
+            }
+        },
+        "mongodb_autosync_queue": {
+            "description": "MongoDB, laravel-mongo-auto-sync with use_background_sync: the call queues SyncTargetJob, a worker process writes the target copies",
+            "server": "MongoDB 8.0.40",
+            "topology": "standalone",
+            "write_concern": "not reported (getDefaultRWConcern unavailable)",
+            "client_write_concern": "none set",
+            "read_preference": "primary",
+            "database": "blog_bench_queue",
+            "indexes": {
+                "articles": [
+                    {
+                        "key": {
+                            "slug.en": 1
+                        },
+                        "name": "slug_unique",
+                        "unique": true
+                    },
+                    {
+                        "key": {
+                            "publication_date": -1,
+                            "autoincrement_id": -1
+                        },
+                        "name": "publication_order"
+                    },
+                    {
+                        "key": {
+                            "categories.slug.en": 1,
+                            "publication_date": -1,
+                            "autoincrement_id": -1
+                        },
+                        "name": "category_page"
+                    },
+                    {
+                        "key": {
+                            "autoincrement_id": 1
+                        },
+                        "name": "number_unique",
+                        "unique": true
+                    }
+                ],
+                "categories": [
+                    {
+                        "key": {
+                            "slug.en": 1
+                        },
+                        "name": "slug_unique",
+                        "unique": true
+                    },
+                    {
+                        "key": {
+                            "articles.ref_id": 1
+                        },
+                        "name": "article_copies"
+                    }
+                ],
+                "comments": [
+                    {
+                        "key": {
+                            "article_id": 1,
+                            "created_at": 1
+                        },
+                        "name": "article_comments"
+                    }
+                ]
+            },
+            "queue": "laravel-mongodb queue driver (\"jobs\" collection of the same database), one blog:benchmark-worker process"
+        },
+        "mongodb_manual": {
+            "description": "MongoDB, the same documents and copies maintained with hand-written laravel-mongodb/driver calls (no package)",
+            "server": "MongoDB 8.0.40",
+            "topology": "standalone",
+            "write_concern": "not reported (getDefaultRWConcern unavailable)",
+            "client_write_concern": "none set",
+            "read_preference": "primary",
+            "database": "blog_bench_manual",
+            "indexes": {
+                "articles": [
+                    {
+                        "key": {
+                            "slug.en": 1
+                        },
+                        "name": "slug_unique",
+                        "unique": true
+                    },
+                    {
+                        "key": {
+                            "publication_date": -1,
+                            "autoincrement_id": -1
+                        },
+                        "name": "publication_order"
+                    },
+                    {
+                        "key": {
+                            "categories.slug.en": 1,
+                            "publication_date": -1,
+                            "autoincrement_id": -1
+                        },
+                        "name": "category_page"
+                    },
+                    {
+                        "key": {
+                            "autoincrement_id": 1
+                        },
+                        "name": "number_unique",
+                        "unique": true
+                    }
+                ],
+                "categories": [
+                    {
+                        "key": {
+                            "slug.en": 1
+                        },
+                        "name": "slug_unique",
+                        "unique": true
+                    },
+                    {
+                        "key": {
+                            "articles.ref_id": 1
+                        },
+                        "name": "article_copies"
+                    }
+                ],
+                "comments": [
+                    {
+                        "key": {
+                            "article_id": 1,
+                            "created_at": 1
+                        },
+                        "name": "article_comments"
+                    }
+                ]
+            }
+        }
+    },
+    "scales": [
+        {
+            "name": "a100000-c2000-l2",
+            "articles": 100000,
+            "categories": 2000,
+            "links_per_article": 2,
+            "articles_per_category": 100.0,
+            "warmup": 100,
+            "samples": 5000,
+            "bulk_size": 5,
+            "batch_size": 10,
+            "repetitions": 1,
+            "operation_order": [
+                [
+                    "rename_category",
+                    "reassign_article",
+                    "rename_article",
+                    "read_category_page",
+                    "delete_article",
+                    "create_article",
+                    "read_article_detail",
+                    "bulk_delete_articles",
+                    "read_article_by_id",
+                    "import_articles",
+                    "bulk_update_articles",
+                    "read_category_detail",
+                    "read_article_list",
+                    "read_filtered_page"
+                ]
+            ],
+            "operations": {
+                "read_article_detail": {
+                    "mysql": {
+                        "samples": 5000,
+                        "p50_ms": 0.78,
+                        "p95_ms": 1.01,
+                        "p99_ms": 2.435,
+                        "mean_ms": 0.817,
+                        "stddev_ms": 0.438,
+                        "min_ms": 0.411,
+                        "max_ms": 9.763,
+                        "total_ms": 4087.39,
+                        "ops_per_s": 1223.3,
+                        "p50_by_repetition_ms": [
+                            0.78
+                        ],
+                        "memory": {
+                            "p50_kib": 48.5,
+                            "max_kib": 48.6
+                        },
+                        "db_commands": {
+                            "per_call_p50": 2.0,
+                            "per_call_max": 2,
+                            "by_command_per_call": {
+                                "select": 2.0
+                            }
+                        }
+                    },
+                    "mongodb_referenced": {
+                        "samples": 5000,
+                        "p50_ms": 0.682,
+                        "p95_ms": 0.833,
+                        "p99_ms": 1.024,
+                        "mean_ms": 0.677,
+                        "stddev_ms": 0.175,
+                        "min_ms": 0.429,
+                        "max_ms": 7.915,
+                        "total_ms": 3383.253,
+                        "ops_per_s": 1477.9,
+                        "p50_by_repetition_ms": [
+                            0.682
+                        ],
+                        "memory": {
+                            "p50_kib": 27.8,
+                            "max_kib": 47.4
+                        },
+                        "db_commands": {
+                            "per_call_p50": 2.0,
+                            "per_call_max": 2,
+                            "by_command_per_call": {
+                                "find": 2.0
+                            }
+                        }
+                    },
+                    "mongodb_autosync": {
+                        "samples": 5000,
+                        "p50_ms": 0.336,
+                        "p95_ms": 0.417,
+                        "p99_ms": 0.487,
+                        "mean_ms": 0.343,
+                        "stddev_ms": 0.22,
+                        "min_ms": 0.209,
+                        "max_ms": 9.114,
+                        "total_ms": 1713.003,
+                        "ops_per_s": 2918.9,
+                        "p50_by_repetition_ms": [
+                            0.336
+                        ],
+                        "memory": {
+                            "p50_kib": 24.3,
+                            "max_kib": 60.0
+                        },
+                        "db_commands": {
+                            "per_call_p50": 1.0,
+                            "per_call_max": 1,
+                            "by_command_per_call": {
+                                "find": 1.0
+                            }
+                        }
+                    },
+                    "mongodb_autosync_queue": {
+                        "samples": 5000,
+                        "p50_ms": 0.331,
+                        "p95_ms": 0.41,
+                        "p99_ms": 0.491,
+                        "mean_ms": 0.352,
+                        "stddev_ms": 0.844,
+                        "min_ms": 0.212,
+                        "max_ms": 55.618,
+                        "total_ms": 1761.902,
+                        "ops_per_s": 2837.8,
+                        "p50_by_repetition_ms": [
+                            0.331
+                        ],
+                        "memory": {
+                            "p50_kib": 24.2,
+                            "max_kib": 809.8
+                        },
+                        "db_commands": {
+                            "per_call_p50": 1.0,
+                            "per_call_max": 1,
+                            "by_command_per_call": {
+                                "find": 1.0
+                            }
+                        }
+                    },
+                    "mongodb_manual": {
+                        "samples": 5000,
+                        "p50_ms": 0.339,
+                        "p95_ms": 0.421,
+                        "p99_ms": 0.494,
+                        "mean_ms": 0.34,
+                        "stddev_ms": 0.076,
+                        "min_ms": 0.202,
+                        "max_ms": 2.369,
+                        "total_ms": 1698.605,
+                        "ops_per_s": 2943.6,
+                        "p50_by_repetition_ms": [
+                            0.339
+                        ],
+                        "memory": {
+                            "p50_kib": 22.9,
+                            "max_kib": 23.0
+                        },
+                        "db_commands": {
+                            "per_call_p50": 1.0,
+                            "per_call_max": 1,
+                            "by_command_per_call": {
+                                "find": 1.0
+                            }
+                        }
+                    }
+                },
+                "read_article_by_id": {
+                    "mysql": {
+                        "samples": 5000,
+                        "p50_ms": 0.745,
+                        "p95_ms": 1.027,
+                        "p99_ms": 3.868,
+                        "mean_ms": 0.808,
+                        "stddev_ms": 0.583,
+                        "min_ms": 0.397,
+                        "max_ms": 11.804,
+                        "total_ms": 4039.777,
+                        "ops_per_s": 1237.7,
+                        "p50_by_repetition_ms": [
+                            0.745
+                        ],
+                        "memory": {
+                            "p50_kib": 48.5,
+                            "max_kib": 48.6
+                        },
+                        "db_commands": {
+                            "per_call_p50": 2.0,
+                            "per_call_max": 2,
+                            "by_command_per_call": {
+                                "select": 2.0
+                            }
+                        }
+                    },
+                    "mongodb_referenced": {
+                        "samples": 5000,
+                        "p50_ms": 0.64,
+                        "p95_ms": 0.775,
+                        "p99_ms": 1.086,
+                        "mean_ms": 0.64,
+                        "stddev_ms": 0.202,
+                        "min_ms": 0.41,
+                        "max_ms": 9.531,
+                        "total_ms": 3199.496,
+                        "ops_per_s": 1562.7,
+                        "p50_by_repetition_ms": [
+                            0.64
+                        ],
+                        "memory": {
+                            "p50_kib": 27.8,
+                            "max_kib": 63.8
+                        },
+                        "db_commands": {
+                            "per_call_p50": 2.0,
+                            "per_call_max": 2,
+                            "by_command_per_call": {
+                                "find": 2.0
+                            }
+                        }
+                    },
+                    "mongodb_autosync": {
+                        "samples": 5000,
+                        "p50_ms": 0.31,
+                        "p95_ms": 0.388,
+                        "p99_ms": 0.565,
+                        "mean_ms": 0.325,
+                        "stddev_ms": 0.311,
+                        "min_ms": 0.19,
+                        "max_ms": 12.16,
+                        "total_ms": 1623.759,
+                        "ops_per_s": 3079.3,
+                        "p50_by_repetition_ms": [
+                            0.31
+                        ],
+                        "memory": {
+                            "p50_kib": 25.3,
+                            "max_kib": 57.3
+                        },
+                        "db_commands": {
+                            "per_call_p50": 1.0,
+                            "per_call_max": 1,
+                            "by_command_per_call": {
+                                "find": 1.0
+                            }
+                        }
+                    },
+                    "mongodb_autosync_queue": {
+                        "samples": 5000,
+                        "p50_ms": 0.307,
+                        "p95_ms": 0.381,
+                        "p99_ms": 0.501,
+                        "mean_ms": 0.326,
+                        "stddev_ms": 0.69,
+                        "min_ms": 0.196,
+                        "max_ms": 45.26,
+                        "total_ms": 1628.601,
+                        "ops_per_s": 3070.1,
+                        "p50_by_repetition_ms": [
+                            0.307
+                        ],
+                        "memory": {
+                            "p50_kib": 25.2,
+                            "max_kib": 607.7
+                        },
+                        "db_commands": {
+                            "per_call_p50": 1.0,
+                            "per_call_max": 1,
+                            "by_command_per_call": {
+                                "find": 1.0
+                            }
+                        }
+                    },
+                    "mongodb_manual": {
+                        "samples": 5000,
+                        "p50_ms": 0.313,
+                        "p95_ms": 0.39,
+                        "p99_ms": 0.542,
+                        "mean_ms": 0.318,
+                        "stddev_ms": 0.151,
+                        "min_ms": 0.183,
+                        "max_ms": 8.682,
+                        "total_ms": 1590.966,
+                        "ops_per_s": 3142.7,
+                        "p50_by_repetition_ms": [
+                            0.313
+                        ],
+                        "memory": {
+                            "p50_kib": 23.9,
+                            "max_kib": 59.9
+                        },
+                        "db_commands": {
+                            "per_call_p50": 1.0,
+                            "per_call_max": 1,
+                            "by_command_per_call": {
+                                "find": 1.0
+                            }
+                        }
+                    }
+                },
+                "read_category_page": {
+                    "mysql": {
+                        "samples": 5000,
+                        "p50_ms": 15.182,
+                        "p95_ms": 19.218,
+                        "p99_ms": 23.716,
+                        "mean_ms": 15.366,
+                        "stddev_ms": 6.265,
+                        "min_ms": 1.194,
+                        "max_ms": 309.139,
+                        "total_ms": 76830.001,
+                        "ops_per_s": 65.1,
+                        "p50_by_repetition_ms": [
+                            15.182
+                        ],
+                        "memory": {
+                            "p50_kib": 68.8,
+                            "max_kib": 69.2
+                        },
+                        "db_commands": {
+                            "per_call_p50": 3.0,
+                            "per_call_max": 3,
+                            "by_command_per_call": {
+                                "select": 3.0
+                            }
+                        }
+                    },
+                    "mongodb_referenced": {
+                        "samples": 5000,
+                        "p50_ms": 1.259,
+                        "p95_ms": 1.789,
+                        "p99_ms": 2.619,
+                        "mean_ms": 1.321,
+                        "stddev_ms": 0.473,
+                        "min_ms": 0.839,
+                        "max_ms": 10.508,
+                        "total_ms": 6603.44,
+                        "ops_per_s": 757.2,
+                        "p50_by_repetition_ms": [
+                            1.259
+                        ],
+                        "memory": {
+                            "p50_kib": 65.9,
+                            "max_kib": 100.2
+                        },
+                        "db_commands": {
+                            "per_call_p50": 3.0,
+                            "per_call_max": 3,
+                            "by_command_per_call": {
+                                "find": 3.0
+                            }
+                        }
+                    },
+                    "mongodb_autosync": {
+                        "samples": 5000,
+                        "p50_ms": 0.834,
+                        "p95_ms": 1.2,
+                        "p99_ms": 1.603,
+                        "mean_ms": 0.864,
+                        "stddev_ms": 0.296,
+                        "min_ms": 0.559,
+                        "max_ms": 9.97,
+                        "total_ms": 4321.419,
+                        "ops_per_s": 1157.0,
+                        "p50_by_repetition_ms": [
+                            0.834
+                        ],
+                        "memory": {
+                            "p50_kib": 51.2,
+                            "max_kib": 80.8
+                        },
+                        "db_commands": {
+                            "per_call_p50": 2.0,
+                            "per_call_max": 2,
+                            "by_command_per_call": {
+                                "find": 2.0
+                            }
+                        }
+                    },
+                    "mongodb_autosync_queue": {
+                        "samples": 5000,
+                        "p50_ms": 0.829,
+                        "p95_ms": 1.172,
+                        "p99_ms": 1.528,
+                        "mean_ms": 0.855,
+                        "stddev_ms": 0.252,
+                        "min_ms": 0.555,
+                        "max_ms": 8.806,
+                        "total_ms": 4275.815,
+                        "ops_per_s": 1169.4,
+                        "p50_by_repetition_ms": [
+                            0.829
+                        ],
+                        "memory": {
+                            "p50_kib": 51.1,
+                            "max_kib": 68.5
+                        },
+                        "db_commands": {
+                            "per_call_p50": 2.0,
+                            "per_call_max": 2,
+                            "by_command_per_call": {
+                                "find": 2.0
+                            }
+                        }
+                    },
+                    "mongodb_manual": {
+                        "samples": 5000,
+                        "p50_ms": 0.844,
+                        "p95_ms": 1.23,
+                        "p99_ms": 1.64,
+                        "mean_ms": 0.881,
+                        "stddev_ms": 0.268,
+                        "min_ms": 0.563,
+                        "max_ms": 8.113,
+                        "total_ms": 4406.314,
+                        "ops_per_s": 1134.7,
+                        "p50_by_repetition_ms": [
+                            0.844
+                        ],
+                        "memory": {
+                            "p50_kib": 51.3,
+                            "max_kib": 59.7
+                        },
+                        "db_commands": {
+                            "per_call_p50": 2.0,
+                            "per_call_max": 2,
+                            "by_command_per_call": {
+                                "find": 2.0
+                            }
+                        }
+                    }
+                },
+                "read_filtered_page": {
+                    "mysql": {
+                        "samples": 5000,
+                        "p50_ms": 5.069,
+                        "p95_ms": 6.512,
+                        "p99_ms": 8.564,
+                        "mean_ms": 5.097,
+                        "stddev_ms": 1.242,
+                        "min_ms": 0.665,
+                        "max_ms": 20.785,
+                        "total_ms": 25487.315,
+                        "ops_per_s": 196.2,
+                        "p50_by_repetition_ms": [
+                            5.069
+                        ],
+                        "memory": {
+                            "p50_kib": 62.3,
+                            "max_kib": 62.7
+                        },
+                        "db_commands": {
+                            "per_call_p50": 2.0,
+                            "per_call_max": 2,
+                            "by_command_per_call": {
+                                "select": 2.0
+                            }
+                        }
+                    },
+                    "mongodb_referenced": {
+                        "samples": 5000,
+                        "p50_ms": 1.079,
+                        "p95_ms": 1.372,
+                        "p99_ms": 2.295,
+                        "mean_ms": 1.135,
+                        "stddev_ms": 1.08,
+                        "min_ms": 0.814,
+                        "max_ms": 70.561,
+                        "total_ms": 5672.784,
+                        "ops_per_s": 881.4,
+                        "p50_by_repetition_ms": [
+                            1.079
+                        ],
+                        "memory": {
+                            "p50_kib": 95.0,
+                            "max_kib": 1070.4
+                        },
+                        "db_commands": {
+                            "per_call_p50": 2.0,
+                            "per_call_max": 2,
+                            "by_command_per_call": {
+                                "find": 2.0
+                            }
+                        }
+                    },
+                    "mongodb_autosync": {
+                        "samples": 5000,
+                        "p50_ms": 0.637,
+                        "p95_ms": 0.797,
+                        "p99_ms": 1.093,
+                        "mean_ms": 0.649,
+                        "stddev_ms": 0.134,
+                        "min_ms": 0.489,
+                        "max_ms": 4.143,
+                        "total_ms": 3242.527,
+                        "ops_per_s": 1542.0,
+                        "p50_by_repetition_ms": [
+                            0.637
+                        ],
+                        "memory": {
+                            "p50_kib": 55.3,
+                            "max_kib": 71.0
+                        },
+                        "db_commands": {
+                            "per_call_p50": 1.0,
+                            "per_call_max": 1,
+                            "by_command_per_call": {
+                                "find": 1.0
+                            }
+                        }
+                    },
+                    "mongodb_autosync_queue": {
+                        "samples": 5000,
+                        "p50_ms": 0.638,
+                        "p95_ms": 0.815,
+                        "p99_ms": 1.077,
+                        "mean_ms": 0.65,
+                        "stddev_ms": 0.161,
+                        "min_ms": 0.481,
+                        "max_ms": 6.681,
+                        "total_ms": 3249.926,
+                        "ops_per_s": 1538.5,
+                        "p50_by_repetition_ms": [
+                            0.638
+                        ],
+                        "memory": {
+                            "p50_kib": 55.2,
+                            "max_kib": 85.1
+                        },
+                        "db_commands": {
+                            "per_call_p50": 1.0,
+                            "per_call_max": 1,
+                            "by_command_per_call": {
+                                "find": 1.0
+                            }
+                        }
+                    },
+                    "mongodb_manual": {
+                        "samples": 5000,
+                        "p50_ms": 0.648,
+                        "p95_ms": 0.863,
+                        "p99_ms": 1.18,
+                        "mean_ms": 0.668,
+                        "stddev_ms": 0.149,
+                        "min_ms": 0.477,
+                        "max_ms": 4.357,
+                        "total_ms": 3338.276,
+                        "ops_per_s": 1497.8,
+                        "p50_by_repetition_ms": [
+                            0.648
+                        ],
+                        "memory": {
+                            "p50_kib": 55.7,
+                            "max_kib": 71.0
+                        },
+                        "db_commands": {
+                            "per_call_p50": 1.0,
+                            "per_call_max": 1,
+                            "by_command_per_call": {
+                                "find": 1.0
+                            }
+                        }
+                    }
+                },
+                "read_article_list": {
+                    "mysql": {
+                        "samples": 5000,
+                        "p50_ms": 0.691,
+                        "p95_ms": 0.896,
+                        "p99_ms": 1.266,
+                        "mean_ms": 0.722,
+                        "stddev_ms": 0.211,
+                        "min_ms": 0.485,
+                        "max_ms": 7.21,
+                        "total_ms": 3607.842,
+                        "ops_per_s": 1385.9,
+                        "p50_by_repetition_ms": [
+                            0.691
+                        ],
+                        "memory": {
+                            "p50_kib": 62.4,
+                            "max_kib": 62.6
+                        },
+                        "db_commands": {
+                            "per_call_p50": 2.0,
+                            "per_call_max": 2,
+                            "by_command_per_call": {
+                                "select": 2.0
+                            }
+                        }
+                    },
+                    "mongodb_referenced": {
+                        "samples": 5000,
+                        "p50_ms": 0.98,
+                        "p95_ms": 1.211,
+                        "p99_ms": 1.858,
+                        "mean_ms": 1.023,
+                        "stddev_ms": 1.226,
+                        "min_ms": 0.727,
+                        "max_ms": 81.497,
+                        "total_ms": 5117.457,
+                        "ops_per_s": 977.0,
+                        "p50_by_repetition_ms": [
+                            0.98
+                        ],
+                        "memory": {
+                            "p50_kib": 94.9,
+                            "max_kib": 1075.1
+                        },
+                        "db_commands": {
+                            "per_call_p50": 2.0,
+                            "per_call_max": 2,
+                            "by_command_per_call": {
+                                "find": 2.0
+                            }
+                        }
+                    },
+                    "mongodb_autosync": {
+                        "samples": 5000,
+                        "p50_ms": 0.544,
+                        "p95_ms": 0.666,
+                        "p99_ms": 0.783,
+                        "mean_ms": 0.546,
+                        "stddev_ms": 0.098,
+                        "min_ms": 0.408,
+                        "max_ms": 4.028,
+                        "total_ms": 2728.919,
+                        "ops_per_s": 1832.2,
+                        "p50_by_repetition_ms": [
+                            0.544
+                        ],
+                        "memory": {
+                            "p50_kib": 52.7,
+                            "max_kib": 52.9
+                        },
+                        "db_commands": {
+                            "per_call_p50": 1.0,
+                            "per_call_max": 1,
+                            "by_command_per_call": {
+                                "find": 1.0
+                            }
+                        }
+                    },
+                    "mongodb_autosync_queue": {
+                        "samples": 5000,
+                        "p50_ms": 0.54,
+                        "p95_ms": 0.664,
+                        "p99_ms": 0.797,
+                        "mean_ms": 0.54,
+                        "stddev_ms": 0.085,
+                        "min_ms": 0.402,
+                        "max_ms": 1.837,
+                        "total_ms": 2701.345,
+                        "ops_per_s": 1850.9,
+                        "p50_by_repetition_ms": [
+                            0.54
+                        ],
+                        "memory": {
+                            "p50_kib": 52.6,
+                            "max_kib": 52.6
+                        },
+                        "db_commands": {
+                            "per_call_p50": 1.0,
+                            "per_call_max": 1,
+                            "by_command_per_call": {
+                                "find": 1.0
+                            }
+                        }
+                    },
+                    "mongodb_manual": {
+                        "samples": 5000,
+                        "p50_ms": 0.552,
+                        "p95_ms": 0.68,
+                        "p99_ms": 0.862,
+                        "mean_ms": 0.559,
+                        "stddev_ms": 0.17,
+                        "min_ms": 0.389,
+                        "max_ms": 9.035,
+                        "total_ms": 2794.676,
+                        "ops_per_s": 1789.1,
+                        "p50_by_repetition_ms": [
+                            0.552
+                        ],
+                        "memory": {
+                            "p50_kib": 52.9,
+                            "max_kib": 93.3
+                        },
+                        "db_commands": {
+                            "per_call_p50": 1.0,
+                            "per_call_max": 1,
+                            "by_command_per_call": {
+                                "find": 1.0
+                            }
+                        }
+                    }
+                },
+                "read_category_detail": {
+                    "mysql": {
+                        "samples": 5000,
+                        "p50_ms": 21.86,
+                        "p95_ms": 27.099,
+                        "p99_ms": 35.152,
+                        "mean_ms": 22.178,
+                        "stddev_ms": 6.035,
+                        "min_ms": 0.977,
+                        "max_ms": 277.779,
+                        "total_ms": 110890.832,
+                        "ops_per_s": 45.1,
+                        "p50_by_repetition_ms": [
+                            21.86
+                        ],
+                        "memory": {
+                            "p50_kib": 125.2,
+                            "max_kib": 186.0
+                        },
+                        "db_commands": {
+                            "per_call_p50": 2.0,
+                            "per_call_max": 2,
+                            "by_command_per_call": {
+                                "select": 2.0
+                            }
+                        }
+                    },
+                    "mongodb_referenced": {
+                        "samples": 5000,
+                        "p50_ms": 2.923,
+                        "p95_ms": 4.023,
+                        "p99_ms": 5.205,
+                        "mean_ms": 3.043,
+                        "stddev_ms": 0.593,
+                        "min_ms": 1.919,
+                        "max_ms": 11.517,
+                        "total_ms": 15215.298,
+                        "ops_per_s": 328.6,
+                        "p50_by_repetition_ms": [
+                            2.923
+                        ],
+                        "memory": {
+                            "p50_kib": 309.5,
+                            "max_kib": 584.0
+                        },
+                        "db_commands": {
+                            "per_call_p50": 3.0,
+                            "per_call_max": 3,
+                            "by_command_per_call": {
+                                "find": 2.0,
+                                "getMore": 0.99
+                            }
+                        }
+                    },
+                    "mongodb_autosync": {
+                        "samples": 5000,
+                        "p50_ms": 2.08,
+                        "p95_ms": 2.817,
+                        "p99_ms": 3.665,
+                        "mean_ms": 2.157,
+                        "stddev_ms": 0.402,
+                        "min_ms": 1.477,
+                        "max_ms": 9.932,
+                        "total_ms": 10784.486,
+                        "ops_per_s": 463.6,
+                        "p50_by_repetition_ms": [
+                            2.08
+                        ],
+                        "memory": {
+                            "p50_kib": 294.2,
+                            "max_kib": 501.9
+                        },
+                        "db_commands": {
+                            "per_call_p50": 1.0,
+                            "per_call_max": 1,
+                            "by_command_per_call": {
+                                "find": 1.0
+                            }
+                        }
+                    },
+                    "mongodb_autosync_queue": {
+                        "samples": 5000,
+                        "p50_ms": 2.077,
+                        "p95_ms": 2.888,
+                        "p99_ms": 3.728,
+                        "mean_ms": 2.163,
+                        "stddev_ms": 0.446,
+                        "min_ms": 1.436,
+                        "max_ms": 10.226,
+                        "total_ms": 10815.551,
+                        "ops_per_s": 462.3,
+                        "p50_by_repetition_ms": [
+                            2.077
+                        ],
+                        "memory": {
+                            "p50_kib": 294.0,
+                            "max_kib": 524.1
+                        },
+                        "db_commands": {
+                            "per_call_p50": 1.0,
+                            "per_call_max": 1,
+                            "by_command_per_call": {
+                                "find": 1.0
+                            }
+                        }
+                    },
+                    "mongodb_manual": {
+                        "samples": 5000,
+                        "p50_ms": 2.096,
+                        "p95_ms": 2.921,
+                        "p99_ms": 4.094,
+                        "mean_ms": 2.191,
+                        "stddev_ms": 0.515,
+                        "min_ms": 1.476,
+                        "max_ms": 11.297,
+                        "total_ms": 10955.609,
+                        "ops_per_s": 456.4,
+                        "p50_by_repetition_ms": [
+                            2.096
+                        ],
+                        "memory": {
+                            "p50_kib": 294.4,
+                            "max_kib": 541.0
+                        },
+                        "db_commands": {
+                            "per_call_p50": 1.0,
+                            "per_call_max": 1,
+                            "by_command_per_call": {
+                                "find": 1.0
+                            }
+                        }
+                    }
+                },
+                "create_article": {
+                    "mysql": {
+                        "samples": 5000,
+                        "p50_ms": 2.163,
+                        "p95_ms": 3.028,
+                        "p99_ms": 27.503,
+                        "mean_ms": 2.895,
+                        "stddev_ms": 6.575,
+                        "min_ms": 1.504,
+                        "max_ms": 166.213,
+                        "total_ms": 14474.849,
+                        "ops_per_s": 345.4,
+                        "p50_by_repetition_ms": [
+                            2.163
+                        ],
+                        "memory": {
+                            "p50_kib": 26.7,
+                            "max_kib": 26.8
+                        },
+                        "db_commands": {
+                            "per_call_p50": 5.0,
+                            "per_call_max": 5,
+                            "by_command_per_call": {
+                                "begin": 1.0,
+                                "commit": 1.0,
+                                "insert": 2.0,
+                                "update": 1.0
+                            }
+                        }
+                    },
+                    "mongodb_referenced": {
+                        "samples": 5000,
+                        "p50_ms": 0.758,
+                        "p95_ms": 1.004,
+                        "p99_ms": 1.425,
+                        "mean_ms": 0.786,
+                        "stddev_ms": 0.201,
+                        "min_ms": 0.501,
+                        "max_ms": 5.004,
+                        "total_ms": 3929.453,
+                        "ops_per_s": 1272.4,
+                        "p50_by_repetition_ms": [
+                            0.758
+                        ],
+                        "memory": {
+                            "p50_kib": 25.7,
+                            "max_kib": 25.8
+                        },
+                        "db_commands": {
+                            "per_call_p50": 2.0,
+                            "per_call_max": 2,
+                            "by_command_per_call": {
+                                "findAndModify": 1.0,
+                                "insert": 1.0
+                            }
+                        }
+                    },
+                    "mongodb_autosync": {
+                        "samples": 5000,
+                        "p50_ms": 15.588,
+                        "p95_ms": 21.36,
+                        "p99_ms": 27.216,
+                        "mean_ms": 15.971,
+                        "stddev_ms": 3.18,
+                        "min_ms": 10.363,
+                        "max_ms": 49.798,
+                        "total_ms": 79854.036,
+                        "ops_per_s": 62.6,
+                        "p50_by_repetition_ms": [
+                            15.588
+                        ],
+                        "memory": {
+                            "p50_kib": 1485.0,
+                            "max_kib": 1880.6
+                        },
+                        "db_commands": {
+                            "per_call_p50": 9.0,
+                            "per_call_max": 9,
+                            "by_command_per_call": {
+                                "aggregate": 1.0,
+                                "find": 5.0,
+                                "findAndModify": 1.0,
+                                "insert": 1.0,
+                                "update": 1.0
+                            }
+                        }
+                    },
+                    "mongodb_autosync_queue": {
+                        "samples": 5000,
+                        "p50_ms": 6.946,
+                        "p95_ms": 9.799,
+                        "p99_ms": 13.583,
+                        "mean_ms": 7.213,
+                        "stddev_ms": 1.655,
+                        "min_ms": 4.611,
+                        "max_ms": 22.476,
+                        "total_ms": 36066.751,
+                        "ops_per_s": 138.6,
+                        "p50_by_repetition_ms": [
+                            6.946
+                        ],
+                        "memory": {
+                            "p50_kib": 1248.4,
+                            "max_kib": 1727.1
+                        },
+                        "db_commands": {
+                            "per_call_p50": 7.0,
+                            "per_call_max": 7,
+                            "by_command_per_call": {
+                                "aggregate": 1.0,
+                                "find": 3.0,
+                                "findAndModify": 1.0,
+                                "insert": 2.0
+                            }
+                        },
+                        "queued": {
+                            "consistency": {
+                                "samples": 5000,
+                                "p50_ms": 23.529,
+                                "p95_ms": 30.902,
+                                "p99_ms": 36.663,
+                                "mean_ms": 23.684,
+                                "stddev_ms": 4.503,
+                                "min_ms": 13.537,
+                                "max_ms": 50.521,
+                                "total_ms": 118418.039,
+                                "ops_per_s": 42.2
+                            },
+                            "job": {
+                                "samples": 5000,
+                                "p50_ms": 10.631,
+                                "p95_ms": 13.651,
+                                "p99_ms": 17.334,
+                                "mean_ms": 10.875,
+                                "stddev_ms": 1.757,
+                                "min_ms": 7.416,
+                                "max_ms": 39.026,
+                                "total_ms": 54374.232,
+                                "ops_per_s": 92.0
+                            },
+                            "jobs_per_call_p50": 1.0,
+                            "jobs_per_call_max": 1
+                        }
+                    },
+                    "mongodb_manual": {
+                        "samples": 5000,
+                        "p50_ms": 2.245,
+                        "p95_ms": 2.824,
+                        "p99_ms": 4.046,
+                        "mean_ms": 2.323,
+                        "stddev_ms": 0.709,
+                        "min_ms": 1.645,
+                        "max_ms": 31.539,
+                        "total_ms": 11612.741,
+                        "ops_per_s": 430.6,
+                        "p50_by_repetition_ms": [
+                            2.245
+                        ],
+                        "memory": {
+                            "p50_kib": 37.6,
+                            "max_kib": 37.8
+                        },
+                        "db_commands": {
+                            "per_call_p50": 4.0,
+                            "per_call_max": 4,
+                            "by_command_per_call": {
+                                "find": 1.0,
+                                "findAndModify": 1.0,
+                                "insert": 1.0,
+                                "update": 1.0
+                            }
+                        }
+                    }
+                },
+                "import_articles": {
+                    "mysql": {
+                        "samples": 5000,
+                        "p50_ms": 3.093,
+                        "p95_ms": 7.644,
+                        "p99_ms": 64.954,
+                        "mean_ms": 5.133,
+                        "stddev_ms": 12.917,
+                        "min_ms": 2.181,
+                        "max_ms": 276.79,
+                        "total_ms": 25663.001,
+                        "ops_per_s": 194.8,
+                        "p50_by_repetition_ms": [
+                            3.093
+                        ],
+                        "memory": {
+                            "p50_kib": 82.5,
+                            "max_kib": 82.5
+                        },
+                        "db_commands": {
+                            "per_call_p50": 5.0,
+                            "per_call_max": 5,
+                            "by_command_per_call": {
+                                "begin": 1.0,
+                                "commit": 1.0,
+                                "insert": 2.0,
+                                "select": 1.0
+                            }
+                        }
+                    },
+                    "mongodb_referenced": {
+                        "samples": 5000,
+                        "p50_ms": 1.453,
+                        "p95_ms": 2.08,
+                        "p99_ms": 3.343,
+                        "mean_ms": 1.533,
+                        "stddev_ms": 0.431,
+                        "min_ms": 1.06,
+                        "max_ms": 11.356,
+                        "total_ms": 7666.999,
+                        "ops_per_s": 652.1,
+                        "p50_by_repetition_ms": [
+                            1.453
+                        ],
+                        "memory": {
+                            "p50_kib": 183.9,
+                            "max_kib": 2176.2
+                        },
+                        "db_commands": {
+                            "per_call_p50": 2.0,
+                            "per_call_max": 2,
+                            "by_command_per_call": {
+                                "findAndModify": 1.0,
+                                "insert": 1.0
+                            }
+                        }
+                    },
+                    "mongodb_autosync": {
+                        "samples": 5000,
+                        "p50_ms": 140.796,
+                        "p95_ms": 231.03,
+                        "p99_ms": 273.244,
+                        "mean_ms": 151.927,
+                        "stddev_ms": 37.108,
+                        "min_ms": 103.732,
+                        "max_ms": 365.944,
+                        "total_ms": 759634.644,
+                        "ops_per_s": 6.6,
+                        "p50_by_repetition_ms": [
+                            140.796
+                        ],
+                        "memory": {
+                            "p50_kib": 1695.7,
+                            "max_kib": 3759.1
+                        },
+                        "db_commands": {
+                            "per_call_p50": 90.0,
+                            "per_call_max": 90,
+                            "by_command_per_call": {
+                                "aggregate": 10.0,
+                                "find": 50.0,
+                                "findAndModify": 10.0,
+                                "insert": 10.0,
+                                "update": 10.0
+                            }
+                        }
+                    },
+                    "mongodb_autosync_queue": {
+                        "samples": 5000,
+                        "p50_ms": 70.021,
+                        "p95_ms": 116.852,
+                        "p99_ms": 139.967,
+                        "mean_ms": 76.613,
+                        "stddev_ms": 19.11,
+                        "min_ms": 51.275,
+                        "max_ms": 212.806,
+                        "total_ms": 383064.228,
+                        "ops_per_s": 13.1,
+                        "p50_by_repetition_ms": [
+                            70.021
+                        ],
+                        "memory": {
+                            "p50_kib": 1469.1,
+                            "max_kib": 3532.8
+                        },
+                        "db_commands": {
+                            "per_call_p50": 70.0,
+                            "per_call_max": 70,
+                            "by_command_per_call": {
+                                "aggregate": 10.0,
+                                "find": 30.0,
+                                "findAndModify": 10.0,
+                                "insert": 20.0
+                            }
+                        },
+                        "queued": {
+                            "consistency": {
+                                "samples": 5000,
+                                "p50_ms": 130.521,
+                                "p95_ms": 193.359,
+                                "p99_ms": 228.789,
+                                "mean_ms": 138.623,
+                                "stddev_ms": 28.28,
+                                "min_ms": 93.361,
+                                "max_ms": 294.219,
+                                "total_ms": 693116.229,
+                                "ops_per_s": 7.2
+                            },
+                            "job": {
+                                "samples": 5000,
+                                "p50_ms": 102.551,
+                                "p95_ms": 156.669,
+                                "p99_ms": 186.022,
+                                "mean_ms": 109.93,
+                                "stddev_ms": 24.251,
+                                "min_ms": 72.532,
+                                "max_ms": 231.55,
+                                "total_ms": 549650.543,
+                                "ops_per_s": 9.1
+                            },
+                            "jobs_per_call_p50": 10.0,
+                            "jobs_per_call_max": 10
+                        }
+                    },
+                    "mongodb_manual": {
+                        "samples": 5000,
+                        "p50_ms": 10.636,
+                        "p95_ms": 14.481,
+                        "p99_ms": 19.611,
+                        "mean_ms": 11.205,
+                        "stddev_ms": 2.534,
+                        "min_ms": 7.754,
+                        "max_ms": 81.103,
+                        "total_ms": 56026.545,
+                        "ops_per_s": 89.2,
+                        "p50_by_repetition_ms": [
+                            10.636
+                        ],
+                        "memory": {
+                            "p50_kib": 472.4,
+                            "max_kib": 2520.4
+                        },
+                        "db_commands": {
+                            "per_call_p50": 4.0,
+                            "per_call_max": 4,
+                            "by_command_per_call": {
+                                "find": 1.0,
+                                "findAndModify": 1.0,
+                                "insert": 1.0,
+                                "update": 1.0
+                            }
+                        }
+                    }
+                },
+                "rename_article": {
+                    "mysql": {
+                        "samples": 5000,
+                        "p50_ms": 1.538,
+                        "p95_ms": 2.408,
+                        "p99_ms": 22.316,
+                        "mean_ms": 2.206,
+                        "stddev_ms": 5.788,
+                        "min_ms": 0.898,
+                        "max_ms": 162.2,
+                        "total_ms": 11027.821,
+                        "ops_per_s": 453.4,
+                        "p50_by_repetition_ms": [
+                            1.538
+                        ],
+                        "memory": {
+                            "p50_kib": 25.7,
+                            "max_kib": 25.7
+                        },
+                        "db_commands": {
+                            "per_call_p50": 1.0,
+                            "per_call_max": 1,
+                            "by_command_per_call": {
+                                "update": 1.0
+                            }
+                        }
+                    },
+                    "mongodb_referenced": {
+                        "samples": 5000,
+                        "p50_ms": 0.466,
+                        "p95_ms": 0.634,
+                        "p99_ms": 1.052,
+                        "mean_ms": 0.488,
+                        "stddev_ms": 0.165,
+                        "min_ms": 0.291,
+                        "max_ms": 6.012,
+                        "total_ms": 2440.292,
+                        "ops_per_s": 2048.9,
+                        "p50_by_repetition_ms": [
+                            0.466
+                        ],
+                        "memory": {
+                            "p50_kib": 14.6,
+                            "max_kib": 14.6
+                        },
+                        "db_commands": {
+                            "per_call_p50": 1.0,
+                            "per_call_max": 1,
+                            "by_command_per_call": {
+                                "update": 1.0
+                            }
+                        }
+                    },
+                    "mongodb_autosync": {
+                        "samples": 5000,
+                        "p50_ms": 13.131,
+                        "p95_ms": 18.593,
+                        "p99_ms": 25.024,
+                        "mean_ms": 13.619,
+                        "stddev_ms": 2.799,
+                        "min_ms": 8.799,
+                        "max_ms": 41.906,
+                        "total_ms": 68094.573,
+                        "ops_per_s": 73.4,
+                        "p50_by_repetition_ms": [
+                            13.131
+                        ],
+                        "memory": {
+                            "p50_kib": 1532.3,
+                            "max_kib": 2264.1
+                        },
+                        "db_commands": {
+                            "per_call_p50": 7.0,
+                            "per_call_max": 7,
+                            "by_command_per_call": {
+                                "find": 5.0,
+                                "update": 2.0
+                            }
+                        }
+                    },
+                    "mongodb_autosync_queue": {
+                        "samples": 5000,
+                        "p50_ms": 3.008,
+                        "p95_ms": 3.841,
+                        "p99_ms": 5.588,
+                        "mean_ms": 3.096,
+                        "stddev_ms": 0.642,
+                        "min_ms": 2.151,
+                        "max_ms": 16.592,
+                        "total_ms": 15481.137,
+                        "ops_per_s": 323.0,
+                        "p50_by_repetition_ms": [
+                            3.008
+                        ],
+                        "memory": {
+                            "p50_kib": 65.9,
+                            "max_kib": 66.2
+                        },
+                        "db_commands": {
+                            "per_call_p50": 5.0,
+                            "per_call_max": 5,
+                            "by_command_per_call": {
+                                "find": 3.0,
+                                "insert": 1.0,
+                                "update": 1.0
+                            }
+                        },
+                        "queued": {
+                            "consistency": {
+                                "samples": 5000,
+                                "p50_ms": 21.551,
+                                "p95_ms": 27.042,
+                                "p99_ms": 32.207,
+                                "mean_ms": 20.984,
+                                "stddev_ms": 4.316,
+                                "min_ms": 11.475,
+                                "max_ms": 49.189,
+                                "total_ms": 104922.258,
+                                "ops_per_s": 47.7
+                            },
+                            "job": {
+                                "samples": 5000,
+                                "p50_ms": 11.493,
+                                "p95_ms": 15.146,
+                                "p99_ms": 19.988,
+                                "mean_ms": 11.807,
+                                "stddev_ms": 2.065,
+                                "min_ms": 7.845,
+                                "max_ms": 33.288,
+                                "total_ms": 59036.499,
+                                "ops_per_s": 84.7
+                            },
+                            "jobs_per_call_p50": 1.0,
+                            "jobs_per_call_max": 1
+                        }
+                    },
+                    "mongodb_manual": {
+                        "samples": 5000,
+                        "p50_ms": 1.448,
+                        "p95_ms": 1.82,
+                        "p99_ms": 2.749,
+                        "mean_ms": 1.454,
+                        "stddev_ms": 0.36,
+                        "min_ms": 0.582,
+                        "max_ms": 6.84,
+                        "total_ms": 7271.513,
+                        "ops_per_s": 687.6,
+                        "p50_by_repetition_ms": [
+                            1.448
+                        ],
+                        "memory": {
+                            "p50_kib": 13.4,
+                            "max_kib": 13.6
+                        },
+                        "db_commands": {
+                            "per_call_p50": 2.0,
+                            "per_call_max": 2,
+                            "by_command_per_call": {
+                                "update": 2.0
+                            }
+                        }
+                    }
+                },
+                "reassign_article": {
+                    "mysql": {
+                        "samples": 5000,
+                        "p50_ms": 1.433,
+                        "p95_ms": 2.068,
+                        "p99_ms": 18.489,
+                        "mean_ms": 2.066,
+                        "stddev_ms": 6.548,
+                        "min_ms": 0.79,
+                        "max_ms": 200.561,
+                        "total_ms": 10331.457,
+                        "ops_per_s": 484.0,
+                        "p50_by_repetition_ms": [
+                            1.433
+                        ],
+                        "memory": {
+                            "p50_kib": 25.1,
+                            "max_kib": 25.1
+                        },
+                        "db_commands": {
+                            "per_call_p50": 1.0,
+                            "per_call_max": 1,
+                            "by_command_per_call": {
+                                "update": 1.0
+                            }
+                        }
+                    },
+                    "mongodb_referenced": {
+                        "samples": 5000,
+                        "p50_ms": 0.595,
+                        "p95_ms": 0.781,
+                        "p99_ms": 1.259,
+                        "mean_ms": 0.616,
+                        "stddev_ms": 0.181,
+                        "min_ms": 0.393,
+                        "max_ms": 6.12,
+                        "total_ms": 3081.465,
+                        "ops_per_s": 1622.6,
+                        "p50_by_repetition_ms": [
+                            0.595
+                        ],
+                        "memory": {
+                            "p50_kib": 19.1,
+                            "max_kib": 19.1
+                        },
+                        "db_commands": {
+                            "per_call_p50": 1.0,
+                            "per_call_max": 1,
+                            "by_command_per_call": {
+                                "update": 1.0
+                            }
+                        }
+                    },
+                    "mongodb_autosync": {
+                        "samples": 5000,
+                        "p50_ms": 24.035,
+                        "p95_ms": 34.846,
+                        "p99_ms": 86.908,
+                        "mean_ms": 25.941,
+                        "stddev_ms": 9.879,
+                        "min_ms": 17.434,
+                        "max_ms": 148.206,
+                        "total_ms": 129707.391,
+                        "ops_per_s": 38.5,
+                        "p50_by_repetition_ms": [
+                            24.035
+                        ],
+                        "memory": {
+                            "p50_kib": 1534.9,
+                            "max_kib": 3100.6
+                        },
+                        "db_commands": {
+                            "per_call_p50": 12.0,
+                            "per_call_max": 12,
+                            "by_command_per_call": {
+                                "find": 9.0,
+                                "update": 3.0
+                            }
+                        }
+                    },
+                    "mongodb_autosync_queue": {
+                        "samples": 5000,
+                        "p50_ms": 8.872,
+                        "p95_ms": 12.134,
+                        "p99_ms": 18.321,
+                        "mean_ms": 9.434,
+                        "stddev_ms": 4.753,
+                        "min_ms": 6.171,
+                        "max_ms": 89.499,
+                        "total_ms": 47171.914,
+                        "ops_per_s": 106.0,
+                        "p50_by_repetition_ms": [
+                            8.872
+                        ],
+                        "memory": {
+                            "p50_kib": 1290.7,
+                            "max_kib": 2906.0
+                        },
+                        "db_commands": {
+                            "per_call_p50": 8.0,
+                            "per_call_max": 8,
+                            "by_command_per_call": {
+                                "find": 6.0,
+                                "insert": 1.0,
+                                "update": 1.0
+                            }
+                        },
+                        "queued": {
+                            "consistency": {
+                                "samples": 5000,
+                                "p50_ms": 31.62,
+                                "p95_ms": 41.676,
+                                "p99_ms": 53.433,
+                                "mean_ms": 32.789,
+                                "stddev_ms": 6.848,
+                                "min_ms": 20.547,
+                                "max_ms": 110.832,
+                                "total_ms": 163944.197,
+                                "ops_per_s": 30.5
+                            },
+                            "job": {
+                                "samples": 5000,
+                                "p50_ms": 17.336,
+                                "p95_ms": 22.107,
+                                "p99_ms": 28.159,
+                                "mean_ms": 17.842,
+                                "stddev_ms": 2.753,
+                                "min_ms": 13.226,
+                                "max_ms": 69.126,
+                                "total_ms": 89209.409,
+                                "ops_per_s": 56.0
+                            },
+                            "jobs_per_call_p50": 1.0,
+                            "jobs_per_call_max": 1
+                        }
+                    },
+                    "mongodb_manual": {
+                        "samples": 5000,
+                        "p50_ms": 2.383,
+                        "p95_ms": 2.959,
+                        "p99_ms": 4.359,
+                        "mean_ms": 2.456,
+                        "stddev_ms": 0.722,
+                        "min_ms": 1.786,
+                        "max_ms": 39.43,
+                        "total_ms": 12281.646,
+                        "ops_per_s": 407.1,
+                        "p50_by_repetition_ms": [
+                            2.383
+                        ],
+                        "memory": {
+                            "p50_kib": 29.4,
+                            "max_kib": 29.6
+                        },
+                        "db_commands": {
+                            "per_call_p50": 4.0,
+                            "per_call_max": 4,
+                            "by_command_per_call": {
+                                "find": 1.0,
+                                "findAndModify": 1.0,
+                                "update": 2.0
+                            }
+                        }
+                    }
+                },
+                "bulk_update_articles": {
+                    "mysql": {
+                        "samples": 5000,
+                        "p50_ms": 2.175,
+                        "p95_ms": 5.22,
+                        "p99_ms": 62.698,
+                        "mean_ms": 4.061,
+                        "stddev_ms": 11.889,
+                        "min_ms": 1.104,
+                        "max_ms": 203.585,
+                        "total_ms": 20307.265,
+                        "ops_per_s": 246.2,
+                        "p50_by_repetition_ms": [
+                            2.175
+                        ],
+                        "memory": {
+                            "p50_kib": 25.4,
+                            "max_kib": 25.4
+                        },
+                        "db_commands": {
+                            "per_call_p50": 1.0,
+                            "per_call_max": 1,
+                            "by_command_per_call": {
+                                "update": 1.0
+                            }
+                        }
+                    },
+                    "mongodb_referenced": {
+                        "samples": 5000,
+                        "p50_ms": 0.766,
+                        "p95_ms": 1.085,
+                        "p99_ms": 1.952,
+                        "mean_ms": 0.821,
+                        "stddev_ms": 0.378,
+                        "min_ms": 0.531,
+                        "max_ms": 11.218,
+                        "total_ms": 4102.607,
+                        "ops_per_s": 1218.7,
+                        "p50_by_repetition_ms": [
+                            0.766
+                        ],
+                        "memory": {
+                            "p50_kib": 22.3,
+                            "max_kib": 22.3
+                        },
+                        "db_commands": {
+                            "per_call_p50": 1.0,
+                            "per_call_max": 1,
+                            "by_command_per_call": {
+                                "update": 1.0
+                            }
+                        }
+                    },
+                    "mongodb_autosync": {
+                        "samples": 5000,
+                        "p50_ms": 62.218,
+                        "p95_ms": 86.335,
+                        "p99_ms": 107.449,
+                        "mean_ms": 66.031,
+                        "stddev_ms": 10.962,
+                        "min_ms": 50.871,
+                        "max_ms": 173.704,
+                        "total_ms": 330155.945,
+                        "ops_per_s": 15.1,
+                        "p50_by_repetition_ms": [
+                            62.218
+                        ],
+                        "memory": {
+                            "p50_kib": 2069.3,
+                            "max_kib": 3023.8
+                        },
+                        "db_commands": {
+                            "per_call_p50": 30.0,
+                            "per_call_max": 30,
+                            "by_command_per_call": {
+                                "find": 20.0,
+                                "update": 10.0
+                            }
+                        }
+                    },
+                    "mongodb_autosync_queue": {
+                        "samples": 5000,
+                        "p50_ms": 10.894,
+                        "p95_ms": 14.29,
+                        "p99_ms": 21.226,
+                        "mean_ms": 11.239,
+                        "stddev_ms": 2.141,
+                        "min_ms": 7.951,
+                        "max_ms": 34.441,
+                        "total_ms": 56196.225,
+                        "ops_per_s": 89.0,
+                        "p50_by_repetition_ms": [
+                            10.894
+                        ],
+                        "memory": {
+                            "p50_kib": 163.5,
+                            "max_kib": 164.4
+                        },
+                        "db_commands": {
+                            "per_call_p50": 20.0,
+                            "per_call_max": 20,
+                            "by_command_per_call": {
+                                "find": 10.0,
+                                "insert": 5.0,
+                                "update": 5.0
+                            }
+                        },
+                        "queued": {
+                            "consistency": {
+                                "samples": 5000,
+                                "p50_ms": 74.114,
+                                "p95_ms": 98.759,
+                                "p99_ms": 118.839,
+                                "mean_ms": 77.073,
+                                "stddev_ms": 11.18,
+                                "min_ms": 60.017,
+                                "max_ms": 162.366,
+                                "total_ms": 385365.223,
+                                "ops_per_s": 13.0
+                            },
+                            "job": {
+                                "samples": 5000,
+                                "p50_ms": 59.502,
+                                "p95_ms": 80.672,
+                                "p99_ms": 97.829,
+                                "mean_ms": 62.69,
+                                "stddev_ms": 9.378,
+                                "min_ms": 50.041,
+                                "max_ms": 148.03,
+                                "total_ms": 313449.144,
+                                "ops_per_s": 16.0
+                            },
+                            "jobs_per_call_p50": 5.0,
+                            "jobs_per_call_max": 5
+                        }
+                    },
+                    "mongodb_manual": {
+                        "samples": 5000,
+                        "p50_ms": 1.663,
+                        "p95_ms": 2.198,
+                        "p99_ms": 3.442,
+                        "mean_ms": 1.736,
+                        "stddev_ms": 0.384,
+                        "min_ms": 1.243,
+                        "max_ms": 8.402,
+                        "total_ms": 8680.201,
+                        "ops_per_s": 576.0,
+                        "p50_by_repetition_ms": [
+                            1.663
+                        ],
+                        "memory": {
+                            "p50_kib": 19.7,
+                            "max_kib": 19.7
+                        },
+                        "db_commands": {
+                            "per_call_p50": 2.0,
+                            "per_call_max": 2,
+                            "by_command_per_call": {
+                                "update": 2.0
+                            }
+                        }
+                    }
+                },
+                "rename_category": {
+                    "mysql": {
+                        "samples": 5000,
+                        "p50_ms": 1.302,
+                        "p95_ms": 3.065,
+                        "p99_ms": 89.832,
+                        "mean_ms": 4.028,
+                        "stddev_ms": 19.249,
+                        "min_ms": 0.794,
+                        "max_ms": 447.767,
+                        "total_ms": 20142.04,
+                        "ops_per_s": 248.2,
+                        "p50_by_repetition_ms": [
+                            1.302
+                        ],
+                        "memory": {
+                            "p50_kib": 25.7,
+                            "max_kib": 25.7
+                        },
+                        "db_commands": {
+                            "per_call_p50": 1.0,
+                            "per_call_max": 1,
+                            "by_command_per_call": {
+                                "update": 1.0
+                            }
+                        }
+                    },
+                    "mongodb_referenced": {
+                        "samples": 5000,
+                        "p50_ms": 0.459,
+                        "p95_ms": 0.775,
+                        "p99_ms": 1.729,
+                        "mean_ms": 0.512,
+                        "stddev_ms": 0.262,
+                        "min_ms": 0.287,
+                        "max_ms": 4.923,
+                        "total_ms": 2559.136,
+                        "ops_per_s": 1953.8,
+                        "p50_by_repetition_ms": [
+                            0.459
+                        ],
+                        "memory": {
+                            "p50_kib": 14.8,
+                            "max_kib": 14.8
+                        },
+                        "db_commands": {
+                            "per_call_p50": 1.0,
+                            "per_call_max": 1,
+                            "by_command_per_call": {
+                                "update": 1.0
+                            }
+                        }
+                    },
+                    "mongodb_autosync": {
+                        "samples": 5000,
+                        "p50_ms": 23.98,
+                        "p95_ms": 43.165,
+                        "p99_ms": 62.878,
+                        "mean_ms": 27.067,
+                        "stddev_ms": 11.309,
+                        "min_ms": 12.639,
+                        "max_ms": 223.592,
+                        "total_ms": 135332.788,
+                        "ops_per_s": 36.9,
+                        "p50_by_repetition_ms": [
+                            23.98
+                        ],
+                        "memory": {
+                            "p50_kib": 2689.2,
+                            "max_kib": 35465.4
+                        },
+                        "db_commands": {
+                            "per_call_p50": 6.0,
+                            "per_call_max": 7,
+                            "by_command_per_call": {
+                                "find": 4.0,
+                                "getMore": 0.47,
+                                "update": 2.0
+                            }
+                        }
+                    },
+                    "mongodb_autosync_queue": {
+                        "samples": 5000,
+                        "p50_ms": 7.821,
+                        "p95_ms": 13.007,
+                        "p99_ms": 22.042,
+                        "mean_ms": 8.493,
+                        "stddev_ms": 4.66,
+                        "min_ms": 4.514,
+                        "max_ms": 195.069,
+                        "total_ms": 42466.668,
+                        "ops_per_s": 117.7,
+                        "p50_by_repetition_ms": [
+                            7.821
+                        ],
+                        "memory": {
+                            "p50_kib": 1471.3,
+                            "max_kib": 27813.8
+                        },
+                        "db_commands": {
+                            "per_call_p50": 4.0,
+                            "per_call_max": 4,
+                            "by_command_per_call": {
+                                "find": 2.0,
+                                "insert": 1.0,
+                                "update": 1.0
+                            }
+                        },
+                        "queued": {
+                            "consistency": {
+                                "samples": 5000,
+                                "p50_ms": 31.723,
+                                "p95_ms": 45.762,
+                                "p99_ms": 62.466,
+                                "mean_ms": 32.904,
+                                "stddev_ms": 7.565,
+                                "min_ms": 18.11,
+                                "max_ms": 93.194,
+                                "total_ms": 164520.23,
+                                "ops_per_s": 30.4
+                            },
+                            "job": {
+                                "samples": 5000,
+                                "p50_ms": 19.328,
+                                "p95_ms": 29.117,
+                                "p99_ms": 42.556,
+                                "mean_ms": 20.4,
+                                "stddev_ms": 5.222,
+                                "min_ms": 11.467,
+                                "max_ms": 76.582,
+                                "total_ms": 101999.359,
+                                "ops_per_s": 49.0
+                            },
+                            "jobs_per_call_p50": 1.0,
+                            "jobs_per_call_max": 1
+                        }
+                    },
+                    "mongodb_manual": {
+                        "samples": 5000,
+                        "p50_ms": 3.667,
+                        "p95_ms": 5.261,
+                        "p99_ms": 8.841,
+                        "mean_ms": 3.873,
+                        "stddev_ms": 1.655,
+                        "min_ms": 2.163,
+                        "max_ms": 61.933,
+                        "total_ms": 19366.186,
+                        "ops_per_s": 258.2,
+                        "p50_by_repetition_ms": [
+                            3.667
+                        ],
+                        "memory": {
+                            "p50_kib": 184.5,
+                            "max_kib": 253.9
+                        },
+                        "db_commands": {
+                            "per_call_p50": 2.0,
+                            "per_call_max": 2,
+                            "by_command_per_call": {
+                                "findAndModify": 1.0,
+                                "update": 1.0
+                            }
+                        }
+                    }
+                },
+                "delete_article": {
+                    "mysql": {
+                        "samples": 5000,
+                        "p50_ms": 1.389,
+                        "p95_ms": 3.243,
+                        "p99_ms": 19.416,
+                        "mean_ms": 2.172,
+                        "stddev_ms": 6.886,
+                        "min_ms": 0.768,
+                        "max_ms": 220.161,
+                        "total_ms": 10859.772,
+                        "ops_per_s": 460.4,
+                        "p50_by_repetition_ms": [
+                            1.389
+                        ],
+                        "memory": {
+                            "p50_kib": 23.9,
+                            "max_kib": 23.9
+                        },
+                        "db_commands": {
+                            "per_call_p50": 1.0,
+                            "per_call_max": 1,
+                            "by_command_per_call": {
+                                "delete": 1.0
+                            }
+                        }
+                    },
+                    "mongodb_referenced": {
+                        "samples": 5000,
+                        "p50_ms": 0.713,
+                        "p95_ms": 1.044,
+                        "p99_ms": 1.719,
+                        "mean_ms": 0.756,
+                        "stddev_ms": 0.246,
+                        "min_ms": 0.443,
+                        "max_ms": 5.614,
+                        "total_ms": 3781.546,
+                        "ops_per_s": 1322.2,
+                        "p50_by_repetition_ms": [
+                            0.713
+                        ],
+                        "memory": {
+                            "p50_kib": 11.7,
+                            "max_kib": 11.7
+                        },
+                        "db_commands": {
+                            "per_call_p50": 2.0,
+                            "per_call_max": 2,
+                            "by_command_per_call": {
+                                "delete": 2.0
+                            }
+                        }
+                    },
+                    "mongodb_autosync": {
+                        "samples": 5000,
+                        "p50_ms": 12.097,
+                        "p95_ms": 16.395,
+                        "p99_ms": 22.39,
+                        "mean_ms": 12.502,
+                        "stddev_ms": 2.487,
+                        "min_ms": 8.183,
+                        "max_ms": 51.576,
+                        "total_ms": 62512.331,
+                        "ops_per_s": 80.0,
+                        "p50_by_repetition_ms": [
+                            12.097
+                        ],
+                        "memory": {
+                            "p50_kib": 1387.9,
+                            "max_kib": 1895.6
+                        },
+                        "db_commands": {
+                            "per_call_p50": 8.0,
+                            "per_call_max": 8,
+                            "by_command_per_call": {
+                                "delete": 1.0,
+                                "find": 6.0,
+                                "update": 1.0
+                            }
+                        }
+                    },
+                    "mongodb_autosync_queue": {
+                        "samples": 5000,
+                        "p50_ms": 2.431,
+                        "p95_ms": 3.298,
+                        "p99_ms": 4.544,
+                        "mean_ms": 2.515,
+                        "stddev_ms": 0.53,
+                        "min_ms": 1.743,
+                        "max_ms": 8.952,
+                        "total_ms": 12575.169,
+                        "ops_per_s": 397.6,
+                        "p50_by_repetition_ms": [
+                            2.431
+                        ],
+                        "memory": {
+                            "p50_kib": 54.2,
+                            "max_kib": 54.5
+                        },
+                        "db_commands": {
+                            "per_call_p50": 5.0,
+                            "per_call_max": 5,
+                            "by_command_per_call": {
+                                "delete": 1.0,
+                                "find": 3.0,
+                                "insert": 1.0
+                            }
+                        },
+                        "queued": {
+                            "consistency": {
+                                "samples": 5000,
+                                "p50_ms": 19.289,
+                                "p95_ms": 26.383,
+                                "p99_ms": 31.492,
+                                "mean_ms": 19.407,
+                                "stddev_ms": 4.651,
+                                "min_ms": 10.987,
+                                "max_ms": 46.573,
+                                "total_ms": 97034.188,
+                                "ops_per_s": 51.5
+                            },
+                            "job": {
+                                "samples": 5000,
+                                "p50_ms": 10.801,
+                                "p95_ms": 14.601,
+                                "p99_ms": 18.807,
+                                "mean_ms": 11.167,
+                                "stddev_ms": 2.096,
+                                "min_ms": 7.143,
+                                "max_ms": 35.873,
+                                "total_ms": 55833.048,
+                                "ops_per_s": 89.6
+                            },
+                            "jobs_per_call_p50": 1.0,
+                            "jobs_per_call_max": 1
+                        }
+                    },
+                    "mongodb_manual": {
+                        "samples": 5000,
+                        "p50_ms": 1.956,
+                        "p95_ms": 2.55,
+                        "p99_ms": 4.117,
+                        "mean_ms": 2.036,
+                        "stddev_ms": 0.441,
+                        "min_ms": 1.387,
+                        "max_ms": 11.518,
+                        "total_ms": 10181.288,
+                        "ops_per_s": 491.1,
+                        "p50_by_repetition_ms": [
+                            1.956
+                        ],
+                        "memory": {
+                            "p50_kib": 18.4,
+                            "max_kib": 18.5
+                        },
+                        "db_commands": {
+                            "per_call_p50": 3.0,
+                            "per_call_max": 3,
+                            "by_command_per_call": {
+                                "delete": 1.0,
+                                "findAndModify": 1.0,
+                                "update": 1.0
+                            }
+                        }
+                    }
+                },
+                "bulk_delete_articles": {
+                    "mysql": {
+                        "samples": 5000,
+                        "p50_ms": 2.247,
+                        "p95_ms": 5.516,
+                        "p99_ms": 44.127,
+                        "mean_ms": 3.748,
+                        "stddev_ms": 9.661,
+                        "min_ms": 1.21,
+                        "max_ms": 223.095,
+                        "total_ms": 18742.336,
+                        "ops_per_s": 266.8,
+                        "p50_by_repetition_ms": [
+                            2.247
+                        ],
+                        "memory": {
+                            "p50_kib": 23.9,
+                            "max_kib": 23.9
+                        },
+                        "db_commands": {
+                            "per_call_p50": 1.0,
+                            "per_call_max": 1,
+                            "by_command_per_call": {
+                                "delete": 1.0
+                            }
+                        }
+                    },
+                    "mongodb_referenced": {
+                        "samples": 5000,
+                        "p50_ms": 1.058,
+                        "p95_ms": 1.489,
+                        "p99_ms": 2.565,
+                        "mean_ms": 1.117,
+                        "stddev_ms": 0.335,
+                        "min_ms": 0.7,
+                        "max_ms": 6.794,
+                        "total_ms": 5586.693,
+                        "ops_per_s": 895.0,
+                        "p50_by_repetition_ms": [
+                            1.058
+                        ],
+                        "memory": {
+                            "p50_kib": 17.9,
+                            "max_kib": 17.9
+                        },
+                        "db_commands": {
+                            "per_call_p50": 2.0,
+                            "per_call_max": 2,
+                            "by_command_per_call": {
+                                "delete": 2.0
+                            }
+                        }
+                    },
+                    "mongodb_autosync": {
+                        "samples": 5000,
+                        "p50_ms": 52.858,
+                        "p95_ms": 75.177,
+                        "p99_ms": 88.355,
+                        "mean_ms": 55.477,
+                        "stddev_ms": 10.083,
+                        "min_ms": 37.808,
+                        "max_ms": 145.484,
+                        "total_ms": 277385.607,
+                        "ops_per_s": 18.0,
+                        "p50_by_repetition_ms": [
+                            52.858
+                        ],
+                        "memory": {
+                            "p50_kib": 1376.9,
+                            "max_kib": 1825.3
+                        },
+                        "db_commands": {
+                            "per_call_p50": 40.0,
+                            "per_call_max": 40,
+                            "by_command_per_call": {
+                                "delete": 5.0,
+                                "find": 30.0,
+                                "update": 5.0
+                            }
+                        }
+                    },
+                    "mongodb_autosync_queue": {
+                        "samples": 5000,
+                        "p50_ms": 10.756,
+                        "p95_ms": 14.553,
+                        "p99_ms": 22.138,
+                        "mean_ms": 11.135,
+                        "stddev_ms": 2.323,
+                        "min_ms": 7.287,
+                        "max_ms": 42.073,
+                        "total_ms": 55676.14,
+                        "ops_per_s": 89.8,
+                        "p50_by_repetition_ms": [
+                            10.756
+                        ],
+                        "memory": {
+                            "p50_kib": 54.4,
+                            "max_kib": 54.6
+                        },
+                        "db_commands": {
+                            "per_call_p50": 25.0,
+                            "per_call_max": 25,
+                            "by_command_per_call": {
+                                "delete": 5.0,
+                                "find": 15.0,
+                                "insert": 5.0
+                            }
+                        },
+                        "queued": {
+                            "consistency": {
+                                "samples": 5000,
+                                "p50_ms": 63.547,
+                                "p95_ms": 85.256,
+                                "p99_ms": 98.808,
+                                "mean_ms": 65.613,
+                                "stddev_ms": 10.38,
+                                "min_ms": 45.716,
+                                "max_ms": 138.24,
+                                "total_ms": 328064.312,
+                                "ops_per_s": 15.2
+                            },
+                            "job": {
+                                "samples": 5000,
+                                "p50_ms": 48.119,
+                                "p95_ms": 66.384,
+                                "p99_ms": 77.693,
+                                "mean_ms": 50.137,
+                                "stddev_ms": 8.35,
+                                "min_ms": 34.655,
+                                "max_ms": 123.379,
+                                "total_ms": 250685.429,
+                                "ops_per_s": 19.9
+                            },
+                            "jobs_per_call_p50": 5.0,
+                            "jobs_per_call_max": 5
+                        }
+                    },
+                    "mongodb_manual": {
+                        "samples": 5000,
+                        "p50_ms": 5.267,
+                        "p95_ms": 6.683,
+                        "p99_ms": 9.37,
+                        "mean_ms": 5.419,
+                        "stddev_ms": 1.316,
+                        "min_ms": 3.631,
+                        "max_ms": 68.368,
+                        "total_ms": 27095.827,
+                        "ops_per_s": 184.5,
+                        "p50_by_repetition_ms": [
+                            5.267
+                        ],
+                        "memory": {
+                            "p50_kib": 33.4,
+                            "max_kib": 33.7
+                        },
+                        "db_commands": {
+                            "per_call_p50": 4.0,
+                            "per_call_max": 4,
+                            "by_command_per_call": {
+                                "delete": 2.0,
+                                "find": 1.0,
+                                "update": 1.0
+                            }
+                        }
+                    }
+                }
+            },
+            "plans": {
+                "read_article_detail": {
+                    "mysql": {
+                        "indexes": [
+                            "articles_slug_unique"
+                        ],
+                        "full_scan": false,
+                        "examined": 1,
+                        "returned": null
+                    },
+                    "mongodb_referenced": {
+                        "indexes": [
+                            "slug_unique"
+                        ],
+                        "full_scan": false,
+                        "examined": 1,
+                        "returned": 1
+                    },
+                    "mongodb_autosync": {
+                        "indexes": [
+                            "slug_unique"
+                        ],
+                        "full_scan": false,
+                        "examined": 1,
+                        "returned": 1
+                    },
+                    "mongodb_autosync_queue": {
+                        "indexes": [
+                            "slug_unique"
+                        ],
+                        "full_scan": false,
+                        "examined": 1,
+                        "returned": 1
+                    },
+                    "mongodb_manual": {
+                        "indexes": [
+                            "slug_unique"
+                        ],
+                        "full_scan": false,
+                        "examined": 1,
+                        "returned": 1
+                    }
+                },
+                "read_article_by_id": {
+                    "mysql": {
+                        "indexes": [
+                            "PRIMARY"
+                        ],
+                        "full_scan": false,
+                        "examined": 1,
+                        "returned": null
+                    },
+                    "mongodb_referenced": {
+                        "indexes": [
+                            "_id_"
+                        ],
+                        "full_scan": false,
+                        "examined": 1,
+                        "returned": 1
+                    },
+                    "mongodb_autosync": {
+                        "indexes": [
+                            "_id_"
+                        ],
+                        "full_scan": false,
+                        "examined": 1,
+                        "returned": 1
+                    },
+                    "mongodb_autosync_queue": {
+                        "indexes": [
+                            "_id_"
+                        ],
+                        "full_scan": false,
+                        "examined": 1,
+                        "returned": 1
+                    },
+                    "mongodb_manual": {
+                        "indexes": [
+                            "_id_"
+                        ],
+                        "full_scan": false,
+                        "examined": 1,
+                        "returned": 1
+                    }
+                },
+                "read_category_page": {
+                    "mysql": {
+                        "indexes": [
+                            "article_category_category_id_article_id_index",
+                            "PRIMARY"
+                        ],
+                        "full_scan": false,
+                        "examined": 104,
+                        "returned": null
+                    },
+                    "mongodb_referenced": {
+                        "indexes": [
+                            "category_page"
+                        ],
+                        "full_scan": false,
+                        "examined": 11,
+                        "returned": 11
+                    },
+                    "mongodb_autosync": {
+                        "indexes": [
+                            "category_page"
+                        ],
+                        "full_scan": false,
+                        "examined": 11,
+                        "returned": 11
+                    },
+                    "mongodb_autosync_queue": {
+                        "indexes": [
+                            "category_page"
+                        ],
+                        "full_scan": false,
+                        "examined": 11,
+                        "returned": 11
+                    },
+                    "mongodb_manual": {
+                        "indexes": [
+                            "category_page"
+                        ],
+                        "full_scan": false,
+                        "examined": 11,
+                        "returned": 11
+                    }
+                },
+                "read_filtered_page": {
+                    "mysql": {
+                        "indexes": [
+                            "articles_publication_date_id_index"
+                        ],
+                        "full_scan": false,
+                        "examined": 66,
+                        "returned": null
+                    },
+                    "mongodb_referenced": {
+                        "indexes": [
+                            "publication_order"
+                        ],
+                        "full_scan": false,
+                        "examined": 11,
+                        "returned": 11
+                    },
+                    "mongodb_autosync": {
+                        "indexes": [
+                            "publication_order"
+                        ],
+                        "full_scan": false,
+                        "examined": 11,
+                        "returned": 11
+                    },
+                    "mongodb_autosync_queue": {
+                        "indexes": [
+                            "publication_order"
+                        ],
+                        "full_scan": false,
+                        "examined": 11,
+                        "returned": 11
+                    },
+                    "mongodb_manual": {
+                        "indexes": [
+                            "publication_order"
+                        ],
+                        "full_scan": false,
+                        "examined": 11,
+                        "returned": 11
+                    }
+                },
+                "read_article_list": {
+                    "mysql": {
+                        "indexes": [
+                            "articles_publication_date_id_index"
+                        ],
+                        "full_scan": false,
+                        "examined": 11,
+                        "returned": null
+                    },
+                    "mongodb_referenced": {
+                        "indexes": [
+                            "publication_order"
+                        ],
+                        "full_scan": false,
+                        "examined": 11,
+                        "returned": 11
+                    },
+                    "mongodb_autosync": {
+                        "indexes": [
+                            "publication_order"
+                        ],
+                        "full_scan": false,
+                        "examined": 11,
+                        "returned": 11
+                    },
+                    "mongodb_autosync_queue": {
+                        "indexes": [
+                            "publication_order"
+                        ],
+                        "full_scan": false,
+                        "examined": 11,
+                        "returned": 11
+                    },
+                    "mongodb_manual": {
+                        "indexes": [
+                            "publication_order"
+                        ],
+                        "full_scan": false,
+                        "examined": 11,
+                        "returned": 11
+                    }
+                },
+                "read_category_detail": {
+                    "mysql": {
+                        "indexes": [
+                            "article_category_category_id_article_id_index",
+                            "PRIMARY"
+                        ],
+                        "full_scan": false,
+                        "examined": 106,
+                        "returned": null
+                    },
+                    "mongodb_referenced": {
+                        "indexes": [
+                            "category_page"
+                        ],
+                        "full_scan": false,
+                        "examined": 105,
+                        "returned": 105
+                    },
+                    "mongodb_autosync": {
+                        "indexes": [
+                            "slug_unique"
+                        ],
+                        "full_scan": false,
+                        "examined": 1,
+                        "returned": 1
+                    },
+                    "mongodb_autosync_queue": {
+                        "indexes": [
+                            "slug_unique"
+                        ],
+                        "full_scan": false,
+                        "examined": 1,
+                        "returned": 1
+                    },
+                    "mongodb_manual": {
+                        "indexes": [
+                            "slug_unique"
+                        ],
+                        "full_scan": false,
+                        "examined": 1,
+                        "returned": 1
+                    }
+                }
+            },
+            "storage_after_run": {
+                "mysql": {
+                    "data_bytes": 443564032,
+                    "index_bytes": 26558464
+                },
+                "mongodb_referenced": {
+                    "data_bytes": 327905233,
+                    "index_bytes": 30334976
+                },
+                "mongodb_autosync": {
+                    "data_bytes": 1075609960,
+                    "index_bytes": 33947648
+                },
+                "mongodb_autosync_queue": {
+                    "data_bytes": 1075609960,
+                    "index_bytes": 33107968
+                },
+                "mongodb_manual": {
+                    "data_bytes": 1024576681,
+                    "index_bytes": 34414592
+                }
+            },
+            "link_order": {
+                "policy": "strict",
+                "order_only_differences": {
+                    "mysql": 0,
+                    "mongodb_referenced": 0,
+                    "mongodb_autosync": 0,
+                    "mongodb_autosync_queue": 0,
+                    "mongodb_manual": 0
+                }
+            }
+        }
+    ]
+}

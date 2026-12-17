@@ -5,6 +5,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 
 ## [Unreleased]
 
+### Documentation
+- Benchmark results of 4.6.0 (offline-agency/laravel-mongodb-blog, GitHub Actions run 49933590657, links checked strictly): `docs/benchmarks/v4.6.0-*.json`, generated tables in the README and [BENCHMARK.md](BENCHMARK.md); the 4.1.0 results stay as the earlier run.
+- The changelog and the documentation name the version that shipped each feature (4.2.0 to 4.6.0) instead of "Unreleased".
+
 ## [4.6.0] - 2026-12-16
 
 Experimental declared nested targets.

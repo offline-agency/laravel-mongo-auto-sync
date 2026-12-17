@@ -15,11 +15,16 @@
 
 const RUNS = [
     // file => what it is; the first existing one feeds the README summary
-    'v4.1.0-smoke.json' => 'stable v4.1.0, 1,000 articles',
-    'v4.1.0-smoke-journaled.json' => 'stable v4.1.0, 1,000 articles, MongoDB writes wait for the journal',
-    'v4.1.0-medium.json' => 'stable v4.1.0, 10,000 articles',
-    'v4.1.0-large.json' => 'stable v4.1.0, 100,000 articles',
-    'v4.1.0-full.json' => 'stable v4.1.0, fan-out study at 1,000 articles (the scales of the 2026-11-29 run)',
+    'v4.6.0-smoke.json' => 'v4.6.0, 1,000 articles',
+    'v4.6.0-smoke-journaled.json' => 'v4.6.0, 1,000 articles, MongoDB writes wait for the journal',
+    'v4.6.0-medium.json' => 'v4.6.0, 10,000 articles',
+    'v4.6.0-large.json' => 'v4.6.0, 100,000 articles',
+    'v4.6.0-full.json' => 'v4.6.0, fan-out study at 1,000 articles',
+    'v4.1.0-smoke.json' => 'earlier run: v4.1.0, 1,000 articles',
+    'v4.1.0-smoke-journaled.json' => 'earlier run: v4.1.0, 1,000 articles, MongoDB writes wait for the journal',
+    'v4.1.0-medium.json' => 'earlier run: v4.1.0, 10,000 articles',
+    'v4.1.0-large.json' => 'earlier run: v4.1.0, 100,000 articles',
+    'v4.1.0-full.json' => 'earlier run: v4.1.0, fan-out study at 1,000 articles (the scales of the 2026-11-29 run)',
 ];
 
 const LABELS = [
