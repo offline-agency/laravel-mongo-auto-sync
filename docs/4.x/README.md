@@ -14,7 +14,7 @@ The external site https://docs.offlineagency.com/laravel-mongo-auto-sync/ docume
 | [Installation](installation.md) | Requirements, `composer require`, the MongoDB connection, publishing the config |
 | [Configuration](configuration.md) | Every key of `config/laravel-mongo-auto-sync.php` and its environment variable |
 | [Migrating from 3.x to 4.x](migration-3x-to-4x.md) | The upgrade path, with links to the detailed upgrade guides |
-| [Upgrading from 4.1 to 4.2](../../UPGRADE-4.2.md) (Unreleased) | Revision fields on sources and targets, `clean_embeds_one_targets`, the message of a non-writable field |
+| [Upgrading from 4.1 to 4.2](../../UPGRADE-4.2.md) | Revision fields on sources and targets, `clean_embeds_one_targets`, the message of a non-writable field |
 
 ## Guides by task
 
@@ -39,20 +39,20 @@ Each of these pages contains an example that `tests/Docs/ExamplesTest.php` runs 
 | [Synchronous vs background sync](sync-modes.md) | The two sync modes, how to switch, and per-operation opt-outs |
 | [Transactions](transactions.md) | The `'transaction' => true` option, replica-set requirement, atomicity limits |
 | [Multi-tenancy and connections](multi-tenancy.md) | Sources on other connections and tenant databases (summary) |
-| [Nested targets](nested-targets.md) (Unreleased, experimental) | Declared copies inside the embedded documents of a target: paths, validation, fan-out budget |
+| [Nested targets](nested-targets.md) (4.6.0, experimental) | Declared copies inside the embedded documents of a target: paths, validation, fan-out budget |
 
 ## Operations
 
 | Page | What it answers |
 | --- | --- |
 | [Queue workers](queue-workers.md) | Running workers for `SyncTargetJob`, retries, failed jobs, deploys |
-| [Durable background sync](durable-sync.md) (Unreleased) | Opt-in transactional outbox: intents committed with the source write, the `mongo-sync:outbox` worker |
-| [Change streams](change-streams.md) (Unreleased) | `mongo-sync:watch`: syncing writes made outside the package, running it in production, guarantees and limits |
+| [Durable background sync](durable-sync.md) (4.3.0) | Opt-in transactional outbox: intents committed with the source write, the `mongo-sync:outbox` worker |
+| [Change streams](change-streams.md) (4.5.0) | `mongo-sync:watch`: syncing writes made outside the package, running it in production, guarantees and limits |
 | [Consistency model](consistency.md) | Idempotency, concurrency, stale writes, eventual consistency, job ordering |
 | [Performance tuning](performance.md) | Cost model of a sync, fan-out, document size, indexes, chunking |
 | [Console commands](console-commands.md) | Every Artisan command of the package: signature, options, exit codes |
 | [Troubleshooting](troubleshooting.md) | Symptoms, causes and fixes |
-| [Operations runbook](operations.md) (Unreleased) | Growth limits, `mongo-sync:analyse --deep` / `--dry-run` / JSON, repair, exit codes |
+| [Operations runbook](operations.md) (4.4.0) | Growth limits, `mongo-sync:analyse --deep` / `--dry-run` / JSON, repair, exit codes |
 
 ## Reference
 
@@ -63,7 +63,7 @@ Each of these pages contains an example that `tests/Docs/ExamplesTest.php` runs 
 | [Security and data integrity](security.md) | What the package validates, what it leaves to your application, safe operation of workers and console commands |
 | [Known limitations](known-limitations.md) | Consolidated known issues of 4.0 and 4.1 |
 | [Compatibility](compatibility.md) | Supported PHP, Laravel, laravel-mongodb, ext-mongodb and MongoDB versions |
-| [Native interoperability](native-interoperability.md) (Unreleased) | Embedded relations compared with the native laravel-mongodb ones: supported and unsupported APIs |
+| [Native interoperability](native-interoperability.md) (4.4.0) | Embedded relations compared with the native laravel-mongodb ones: supported and unsupported APIs |
 
 Topic pages kept at their historical location (linked from the CHANGELOG and the upgrade guides):
 
@@ -83,9 +83,9 @@ Compatibility evidence:
 | Benchmark | [BENCHMARK.md](../../BENCHMARK.md) |
 | Security policy and vulnerability reporting | [security.md](security.md#reporting-a-vulnerability) |
 | Contributing | [CONTRIBUTING.md](../../CONTRIBUTING.md) |
-| Concurrent writers of a source: stale-write protection of target copies (Unreleased) | [concurrency.md](concurrency.md) |
+| Concurrent writers of a source: stale-write protection of target copies (4.2.0) | [concurrency.md](concurrency.md) |
 | Changelog | [CHANGELOG.md](../../CHANGELOG.md) |
-| Upgrade guides | [3.x to 4.0](../../UPGRADE-4.0.md), [4.0 to 4.1](../../UPGRADE-4.1.md), [4.1 to 4.2](../../UPGRADE-4.2.md) (Unreleased) |
+| Upgrade guides | [3.x to 4.0](../../UPGRADE-4.0.md), [4.0 to 4.1](../../UPGRADE-4.1.md), [4.1 to 4.2](../../UPGRADE-4.2.md) |
 | Historical: issue triage before the 4.0.0 release | [compatibility/issue-triage.md](../compatibility/issue-triage.md) |
 | Proposals, **not implemented** | [compatibility/roadmap.md](../compatibility/roadmap.md) |
 
@@ -93,11 +93,11 @@ Compatibility evidence:
 
 These documents are designs pending approval. They describe possible future behaviour, **not** what any 4.x release does: do not rely on them.
 
-- [Stale-write protection for projections (F03)](../architecture/stale-write-protection.md): implemented, with changes, in the Unreleased version, see [concurrency.md](concurrency.md)
-- [Durable delivery of target sync (F09)](../architecture/durable-sync-delivery.md): implemented as an opt-in outbox in the Unreleased version, see [durable-sync.md](durable-sync.md)
-- [Recursive target synchronisation (F10)](../architecture/recursive-target-sync.md): declared nested targets are implemented as an experimental opt-in in the Unreleased version, see [nested-targets.md](nested-targets.md)
+- [Stale-write protection for projections (F03)](../architecture/stale-write-protection.md): implemented, with changes, in 4.2.0, see [concurrency.md](concurrency.md)
+- [Durable delivery of target sync (F09)](../architecture/durable-sync-delivery.md): implemented as an opt-in outbox in 4.3.0, see [durable-sync.md](durable-sync.md)
+- [Recursive target synchronisation (F10)](../architecture/recursive-target-sync.md): declared nested targets are implemented as an experimental opt-in in 4.6.0, see [nested-targets.md](nested-targets.md)
 - [Projection registry and services (F11)](../architecture/projection-services.md)
-- [External-write change-stream adapter (F22)](../architecture/change-stream-adapter.md): implemented in the Unreleased version as `mongo-sync:watch`, see [change-streams.md](change-streams.md).
+- [External-write change-stream adapter (F22)](../architecture/change-stream-adapter.md): implemented in 4.5.0 as `mongo-sync:watch`, see [change-streams.md](change-streams.md).
 - [Geospatial utilities (proposal)](../proposals/geospatial-utilities.md)
 
 ## Maintainer handoff

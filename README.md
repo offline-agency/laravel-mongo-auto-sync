@@ -150,11 +150,11 @@ php artisan vendor:publish --provider="OfflineAgency\MongoAutoSync\MongoAutoSync
 | `queue_connection` | `MONGO_AUTO_SYNC_QUEUE_CONNECTION` | `null` | Queue connection of `SyncTargetJob` (`null`: the application default). |
 | `queue_name` | `MONGO_AUTO_SYNC_QUEUE_NAME` | `null` | Queue of `SyncTargetJob` (`null`: the connection's default queue). |
 | `missing_relationships` | `MONGO_AUTO_SYNC_MISSING_RELATIONSHIPS` | `throw` | A full request without a declared relationship: `throw` an `InvalidRequestException`, or `keep` the stored relationship. |
-| `clean_embeds_one_targets` (Unreleased) | `MONGO_AUTO_SYNC_CLEAN_EMBEDS_ONE_TARGETS` | `false` | `true`: the synchronous path also removes the source from the `EmbedsOne` targets it stops referencing and when it is deleted, as the background path does. |
-| `durable_sync`, `outbox.*` (Unreleased) | `MONGO_AUTO_SYNC_DURABLE_SYNC` | `false` | `'outbox'`: background sync records transactional outbox intents applied by `mongo-sync:outbox` (replica set); `'outbox_best_effort'` also on a standalone server, without atomicity ([durable background sync](docs/4.x/durable-sync.md)). |
-| `limits.*` (Unreleased) | | `null` (unlimited) | Opt-in growth limits checked before the first write ([operations runbook](docs/4.x/operations.md#growth-limits)). |
-| `change_streams.*` (Unreleased) | | no models | Allowlist, state and failure collections, failure policy, lease, retries and logging of `mongo-sync:watch` ([change streams](docs/4.x/change-streams.md)). |
-| `nested_targets.*` (Unreleased, experimental) | `MONGO_AUTO_SYNC_NESTED_TARGETS` | disabled | Declared copies inside the embedded documents of a target ([nested targets](docs/4.x/nested-targets.md)). |
+| `clean_embeds_one_targets` (4.2.0) | `MONGO_AUTO_SYNC_CLEAN_EMBEDS_ONE_TARGETS` | `false` | `true`: the synchronous path also removes the source from the `EmbedsOne` targets it stops referencing and when it is deleted, as the background path does. |
+| `durable_sync`, `outbox.*` (4.3.0) | `MONGO_AUTO_SYNC_DURABLE_SYNC` | `false` | `'outbox'`: background sync records transactional outbox intents applied by `mongo-sync:outbox` (replica set); `'outbox_best_effort'` also on a standalone server, without atomicity ([durable background sync](docs/4.x/durable-sync.md)). |
+| `limits.*` (4.4.0) | | `null` (unlimited) | Opt-in growth limits checked before the first write ([operations runbook](docs/4.x/operations.md#growth-limits)). |
+| `change_streams.*` (4.5.0) | | no models | Allowlist, state and failure collections, failure policy, lease, retries and logging of `mongo-sync:watch` ([change streams](docs/4.x/change-streams.md)). |
+| `nested_targets.*` (4.6.0, experimental) | `MONGO_AUTO_SYNC_NESTED_TARGETS` | disabled | Declared copies inside the embedded documents of a target ([nested targets](docs/4.x/nested-targets.md)). |
 | `logging` | `MONGO_AUTO_SYNC_LOGGING` | `false` | Log the sync calls at `debug` level (no request values). |
 | `context_resolver` | | `null` | A `SyncContextResolver` class for tenant databases selected at runtime ([multi-tenancy](docs/4.x/multi-tenancy.md)). |
 | `model_path`, `model_namespace` | | `app/Models`, `App\Models` | Where the console commands look for models. |
@@ -380,11 +380,11 @@ Next: [getting started](docs/4.x/getting-started.md), [embedded relationships](d
 | Who writes the copies | the `*WithSync()` call, before it returns | a queue worker running `SyncTargetJob` |
 | Consistency | current when the call returns | **eventually consistent** |
 | Plain `save()` / `delete()` | copies not touched | the package's Eloquent observer queues a job when references or copied fields changed |
-| `destroyWithSync()` and `EmbedsOne` inverses | not cleared (3.x behaviour); cleared with `clean_embeds_one_targets=true` (Unreleased) | cleared |
-| Concurrent writes of the same source | the newest state wins: target writes are conditional on the source revision (Unreleased, [concurrency](docs/4.x/concurrency.md)) | same: a delayed, reordered or retried job never overwrites a newer copy nor adds back a removed one |
+| `destroyWithSync()` and `EmbedsOne` inverses | not cleared (3.x behaviour); cleared with `clean_embeds_one_targets=true` (4.2.0+) | cleared |
+| Concurrent writes of the same source | the newest state wins: target writes are conditional on the source revision (4.2.0+, [concurrency](docs/4.x/concurrency.md)) | same: a delayed, reordered or retried job never overwrites a newer copy nor adds back a removed one |
 | Inside a transaction | copy writes join it | the job is queued at commit, dropped on rollback |
-| Process crash after the source write | n/a | the owed job is lost, unless the opt-in outbox is on (Unreleased, [durable background sync](docs/4.x/durable-sync.md)) |
-| Nested targets (level > 1) | not synchronised, unless declared (Unreleased, experimental: [nested targets](docs/4.x/nested-targets.md)) | same |
+| Process crash after the source write | n/a | the owed job is lost, unless the opt-in outbox is on (4.3.0+, [durable background sync](docs/4.x/durable-sync.md)) |
+| Nested targets (level > 1) | not synchronised, unless declared (4.6.0+, experimental: [nested targets](docs/4.x/nested-targets.md)) | same |
 | Requires | nothing | a running worker |
 
 To queue the copies, set the variables and run a worker on the same connection and queue:
@@ -410,27 +410,26 @@ Guides: [synchronous vs background sync](docs/4.x/sync-modes.md), [queue-backed 
 Embedding trades write cost for read cost, so the useful question is how much each side moves. The comparison runs in the demo application [laravel-mongodb-blog](https://github.com/offline-agency/laravel-mongodb-blog) (`php artisan blog:benchmark`) on the same blog data stored five ways: MySQL with Eloquent; MongoDB with referenced documents; MongoDB with this package, synchronous; the same with background sync; MongoDB with hand-written denormalization.
 
 <!-- benchmark-summary:start -->
-Measured with laravel-mongo-auto-sync v4.1.0 on 2026-12-15 (GitHub Actions ubuntu-latest hosted runner (shared virtual machine; one profile per runner), Intel(R) Xeon(R) 6975P-C), 1,000 articles, 20 categories, 2 links per article, 100 measured samples x 5 repetitions per operation; one PHP client, wall-clock time of the call. Source: [docs/benchmarks/v4.1.0-smoke.json](docs/benchmarks/v4.1.0-smoke.json).
+Measured with laravel-mongo-auto-sync v4.6.0 on 2026-12-16 (GitHub Actions ubuntu-latest hosted runner (shared virtual machine; one profile per runner), INTEL(R) XEON(R) PLATINUM 8573C), 1,000 articles, 20 categories, 2 links per article, 100 measured samples x 5 repetitions per operation; one PHP client, wall-clock time of the call. Source: [docs/benchmarks/v4.6.0-smoke.json](docs/benchmarks/v4.6.0-smoke.json).
 
 p50 / p95 per call:
 
 | Operation | MySQL | MongoDB refs | AutoSync sync | AutoSync queue | Manual copies |
 |---|---:|---:|---:|---:|---:|
-| Article detail (by slug) | 0.62 / 0.78 ms | 0.77 / 0.92 ms | 0.37 / 0.46 ms | 0.38 / 0.47 ms | 0.40 / 0.48 ms |
-| Category page, first 10 | 1.33 / 1.66 ms | 1.13 / 1.43 ms | 0.76 / 1.01 ms | 0.75 / 1.02 ms | 0.86 / 1.03 ms |
-| Category detail, all its articles | 0.93 / 1.34 ms | 2.43 / 4.07 ms | 1.90 / 2.97 ms | 1.91 / 2.97 ms | 1.94 / 3.00 ms |
-| Create article | 1.83 / 2.27 ms | 0.74 / 0.89 ms | 11.55 / 15.95 ms | 6.44 / 8.29 ms | 2.71 / 3.43 ms |
-| Rename article | 0.97 / 1.28 ms | 0.43 / 0.51 ms | 8.76 / 13.05 ms | 2.96 / 3.55 ms | 1.77 / 2.41 ms |
-| Move to another category | 0.85 / 1.15 ms | 0.54 / 0.62 ms | 14.39 / 20.68 ms | 6.90 / 9.16 ms | 2.54 / 3.56 ms |
-| Rename category | 0.90 / 1.21 ms | 0.41 / 0.49 ms | 19.13 / 31.48 ms | 7.63 / 11.40 ms | 4.14 / 6.84 ms |
-| Delete article | 0.84 / 1.09 ms | 0.70 / 0.84 ms | 6.57 / 9.31 ms | 2.24 / 2.67 ms | 2.28 / 3.06 ms |
+| Article detail (by slug) | 0.82 / 1.01 ms | 0.95 / 1.12 ms | 0.46 / 0.58 ms | 0.46 / 0.58 ms | 0.49 / 0.58 ms |
+| Category page, first 10 | 1.70 / 2.20 ms | 1.47 / 1.91 ms | 1.03 / 1.31 ms | 1.03 / 1.32 ms | 1.09 / 1.35 ms |
+| Category detail, all its articles | 1.10 / 1.39 ms | 2.77 / 4.30 ms | 2.16 / 3.27 ms | 2.15 / 3.27 ms | 2.17 / 3.33 ms |
+| Create article | 2.54 / 3.30 ms | 0.89 / 1.07 ms | 17.91 / 25.60 ms | 7.84 / 10.00 ms | 3.10 / 3.91 ms |
+| Rename article | 1.39 / 2.04 ms | 0.52 / 0.61 ms | 14.23 / 20.92 ms | 3.43 / 3.96 ms | 2.04 / 2.71 ms |
+| Move to another category | 1.16 / 1.74 ms | 0.62 / 0.73 ms | 23.28 / 35.72 ms | 8.34 / 11.02 ms | 2.97 / 3.87 ms |
+| Rename category | 1.21 / 2.64 ms | 0.48 / 0.59 ms | 26.62 / 43.66 ms | 8.59 / 13.52 ms | 4.61 / 7.49 ms |
+| Delete article | 1.20 / 2.19 ms | 0.84 / 1.03 ms | 13.14 / 20.71 ms | 2.77 / 3.28 ms | 2.58 / 3.48 ms |
 
 How to read it:
 
-- AutoSync queue is the time of the call only: the copies are written later by a worker. Until every copy is written (end-to-end consistency) a category rename took 29.86 ms at p50; [BENCHMARK.md](BENCHMARK.md) has the consistency time of every write. Queueing moves the work, it does not remove it.
-- Database commands per call (p50): article detail MySQL 2, MongoDB refs 2, AutoSync sync 1, AutoSync queue 1, Manual copies 1; category rename MySQL 1, MongoDB refs 1, AutoSync sync 6, AutoSync queue 4, Manual copies 2. Embedded copies save the second query of a read and pay one more update per document that holds a copy when a copied field changes; whether that pays off depends on the operation and the size, as the table shows.
+- AutoSync queue is the time of the call only: the copies are written later by a worker. Until every copy is written (end-to-end consistency) a category rename took 38.00 ms at p50; [BENCHMARK.md](BENCHMARK.md) has the consistency time of every write. Queueing moves the work, it does not remove it.
+- Database commands per call (p50): article detail MySQL 2, MongoDB refs 2, AutoSync sync 1, AutoSync queue 1, Manual copies 1; category rename MySQL 1, MongoDB refs 1, AutoSync sync 7, AutoSync queue 4, Manual copies 2. Embedded copies save the second query of a read and pay one more update per document that holds a copy when a copied field changes; whether that pays off depends on the operation and the size, as the table shows.
 - One machine per run, one client, no concurrency: the numbers compare designs, they do not predict your production latency. Every run checks that the five implementations return the same data and keep both directions of every link consistent.
-- v4.1.0 does not keep the order of an EmbedsMany list when a copied source changes (the copy moves to the end; fixed in the Unreleased version): the run counted AutoSync sync 4993, AutoSync queue 4993 order-only differences, checked with `--link-order=unordered`.
 <!-- benchmark-summary:end -->
 
 Fairness rules, environment and how to reproduce the run: [BENCHMARK.md](BENCHMARK.md). Figures are published only from committed result files. The package's own `mongo-sync:benchmark` command is a CRUD diagnostic for one model, not this comparison. Guidance for your own models: [docs/4.x/performance.md](docs/4.x/performance.md).
@@ -447,11 +446,11 @@ CI ([build-ci.yml](.github/workflows/build-ci.yml)) runs the suite on PHP 8.4, 8
 
 Limits to know before you adopt it:
 
-- One level of targets: copies of copies are not synchronised (Unreleased, experimental: declared [nested targets](docs/4.x/nested-targets.md)).
+- One level of targets: copies of copies are not synchronised (4.6.0+, experimental: declared [nested targets](docs/4.x/nested-targets.md)).
 - Plain `save()` / `delete()` propagate only in background mode; raw queries never do.
-- In synchronous mode, deleting or unlinking a source does not clear `EmbedsOne` inverses (unless `clean_embeds_one_targets` is on, Unreleased).
-- Concurrent writes (or jobs) of the same source are not ordered; on 4.1 the last one wins (Unreleased: the newest state wins, [concurrency](docs/4.x/concurrency.md)).
-- No durable outbox in background mode on 4.1 (Unreleased: an opt-in transactional outbox, [durable background sync](docs/4.x/durable-sync.md)); repair with `mongo-sync:analyse --fix` or `mongo-sync:sync-collection`.
+- In synchronous mode, deleting or unlinking a source does not clear `EmbedsOne` inverses (unless `clean_embeds_one_targets` is on, 4.2.0+).
+- Concurrent writes (or jobs) of the same source are not ordered; up to 4.1 the last one wins (4.2.0+: the newest state wins, [concurrency](docs/4.x/concurrency.md)).
+- No durable outbox in background mode by default (4.3.0+: an opt-in transactional outbox, [durable background sync](docs/4.x/durable-sync.md)); repair with `mongo-sync:analyse --fix` or `mongo-sync:sync-collection`.
 - The source stores the copy the request sends; validate relationship payloads in your application ([security](docs/4.x/security.md)).
 
 Every limit with its workaround: [docs/4.x/known-limitations.md](docs/4.x/known-limitations.md) and the [Known issues of the CHANGELOG](CHANGELOG.md#known-issues).
@@ -472,17 +471,17 @@ The external site https://docs.offlineagency.com/laravel-mongo-auto-sync/ docume
 | Command | What it does |
 | --- | --- |
 | `php artisan mongo-sync:check-config` | Validates the `$mongoRelation` declarations (types, models, target keys). |
-| `php artisan mongo-sync:analyse [--fix] [--deep] [--dry-run] [--format=json]` | Finds references whose target does not embed the source back; `--fix` queues a `SyncTargetJob` for each. `--deep`, `--dry-run`, scope options and JSON output: Unreleased ([operations runbook](docs/4.x/operations.md)). |
+| `php artisan mongo-sync:analyse [--fix] [--deep] [--dry-run] [--format=json]` | Finds references whose target does not embed the source back; `--fix` queues a `SyncTargetJob` for each. `--deep`, `--dry-run`, scope options and JSON output: 4.4.0+ ([operations runbook](docs/4.x/operations.md)). |
 | `php artisan mongo-sync:sync-collection "App\Models\Post" [--dry-run]` | Queues a `SyncTargetJob` for every document of a model, in either sync mode (it adds and rewrites copies, it does not remove them). |
-| `php artisan mongo-sync:benchmark "App\Models\Post" 100 [--payload=1024] [--force]` | CRUD diagnostic: times insert, a batched read (averaged per query, Unreleased), update and delete of temporary documents of a model. |
-| `php artisan mongo-sync:outbox` (Unreleased) | Applies the outbox intents of [durable background sync](docs/4.x/durable-sync.md). |
-| `php artisan mongo-sync:watch` (Unreleased) | Syncs writes made outside the package from a change stream; `--wait`, `--memory`, `--status` ([change streams](docs/4.x/change-streams.md)). |
+| `php artisan mongo-sync:benchmark "App\Models\Post" 100 [--payload=1024] [--force]` | CRUD diagnostic: times insert, a batched read (averaged per query since 4.4.0), update and delete of temporary documents of a model. |
+| `php artisan mongo-sync:outbox` (4.3.0) | Applies the outbox intents of [durable background sync](docs/4.x/durable-sync.md). |
+| `php artisan mongo-sync:watch` (4.5.0) | Syncs writes made outside the package from a change stream; `--wait`, `--memory`, `--status` ([change streams](docs/4.x/change-streams.md)). |
 | `php artisan drop:collection Post [--force]` | Destroys every document of the model with `destroyWithSync()`. The argument is the model's class base name. |
 | `php artisan model-doc:generate Post` | Prints a PHPDoc block for the model (argument: the class base name). |
 
 `mongo-sync:benchmark` and `drop:collection` run only in the `local` and `testing` environments unless `--force` is passed. Details and exit codes: [docs/4.x/console-commands.md](docs/4.x/console-commands.md).
 
-Package exceptions extend `MongoAutoSyncException`: `InvalidRequestException`, `InvalidConfigurationException`, `InvalidRelationshipException`, `ModelNotFoundException` (console commands only, not Eloquent's), `SyncContextException`, `ReferencedConflictException` and `ConstrainedWriteMissedException`; Unreleased: `DurableSyncException`, `SyncLimitExceededException`, `ChangeStreamResyncRequiredException`, `ChangeStreamLeaseException`, `NestedTargetBudgetExceededException` ([error handling](docs/4.x/error-handling.md)).
+Package exceptions extend `MongoAutoSyncException`: `InvalidRequestException`, `InvalidConfigurationException`, `InvalidRelationshipException`, `ModelNotFoundException` (console commands only, not Eloquent's), `SyncContextException`, `ReferencedConflictException` and `ConstrainedWriteMissedException`; 4.3.0+: `DurableSyncException`; 4.4.0+: `SyncLimitExceededException`; 4.5.0+: `ChangeStreamResyncRequiredException`, `ChangeStreamLeaseException`; 4.6.0+: `NestedTargetBudgetExceededException` ([error handling](docs/4.x/error-handling.md)).
 
 ## Quality and support
 

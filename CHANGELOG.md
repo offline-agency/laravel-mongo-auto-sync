@@ -5,43 +5,83 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 
 ## [Unreleased]
 
-Proposed version: 4.2.0 (minor: new stored fields, a new opt-in option, no API removed). See [docs/4.x/concurrency.md](docs/4.x/concurrency.md) and [UPGRADE-4.2.md](UPGRADE-4.2.md).
+### Documentation
+- Benchmark results of 4.6.0 (offline-agency/laravel-mongodb-blog, GitHub Actions run 49933590657, links checked strictly): `docs/benchmarks/v4.6.0-*.json`, generated tables in the README and [BENCHMARK.md](BENCHMARK.md); the 4.1.0 results stay as the earlier run.
+- The changelog and the documentation name the version that shipped each feature (4.2.0 to 4.6.0) instead of "Unreleased".
+
+## [4.6.0] - 2026-12-16
+
+Experimental declared nested targets.
 
 ### Added
-- `clean_embeds_one_targets` option (`MONGO_AUTO_SYNC_CLEAN_EMBEDS_ONE_TARGETS`, default `false`): the synchronous path also removes the source from the `EmbedsOne` targets it stops referencing (`updateWithSync()` moves and `null`) and when it is deleted (`destroyWithSync()`, `batchHandleSubTarget()`), as the background path always does, so both paths leave the same documents (`tests/Concurrency/SyncQueueParityTest.php`: create, update, move, null, delete, repeated delete, SoftDeletes, `EmbedsOne` and `EmbedsMany`). Without it the synchronous path keeps the 3.x behaviour documented in 4.0 / 4.1 (the `EmbedsOne` copy stays); nothing that was kept before is removed unless the option is set. Only the copy of the source itself is removed: an `EmbedsOne` that holds another source is left as is.
-- Opt-in durable background sync (roadmap F09, [docs/4.x/durable-sync.md](docs/4.x/durable-sync.md)): `durable_sync => 'outbox'` records one outbox intent per relationship in the source's database, in the MongoDB transaction of the source write (plain `save()` / `delete()` of a model with targets included), instead of pushing `SyncTargetJob`; `php artisan mongo-sync:outbox` applies the intents at least once (atomic claim with a lease, acknowledgement by the lease owner only, exponential backoff, dead letters after `outbox.max_attempts`, pruning after `outbox.retention_days`, `--setup` for the indexes, `--requeue-dead`). A standalone server is refused with `DurableSyncException` before anything is written; `'outbox_best_effort'` accepts a non-atomic intent there. New config keys `durable_sync` and `outbox.*`, `SyncTargetJob::make()`. Off by default: nothing changes without the option.
+- Experimental, opt-in (`nested_targets.enabled`, default off): declared nested targets. A relationship can list `nestedTargets` paths of its target (for example `sections.articles`, `meta.pick`) where copies of the source are refreshed in place and removed on move / delete, on the synchronous and the background path (`NestedTargetSyncJob`). Paths are validated (allowlisted segments, `max_depth` 3, cycles rejected) and a write reaching more than `max_targets` targets throws `NestedTargetBudgetExceededException` before anything is written. No nested copy is ever placed by the package. See [docs/4.x/nested-targets.md](docs/4.x/nested-targets.md).
+
+
+## [4.5.0] - 2026-12-15
+
+`mongo-sync:watch`: syncing writes made outside the package from a change stream; benchmark results.
+
+### Added
+- `mongo-sync:watch` (opt-in): syncs the targets of writes made outside the package (raw driver, other services) from a MongoDB change stream on an allowlist of source models (`change_streams.models` or `--model`). Replica set or sharded cluster; pre-images checked at start; at-least-once with the resume token stored after each sync; external writes get the next source revision before their sync, so their copies are ordered with the package's writes; one active process per `--name` through a lease (`--wait` stands by); reopening after network and failover errors with exponential backoff; retries, then `on_failure` `stop` or `dead_letter`; graceful stop on `SIGTERM` / `--memory` / `--timeout`; `--status [--json]` (lag, lease, failures); `ChangeStreamReconnecting` and `ChangeEventFailed` events; drop / rename / invalidate / lost history exit `2` and ask for `mongo-sync:analyse --fix` then `--reset`. See [docs/4.x/change-streams.md](docs/4.x/change-streams.md).
+
+### Documentation
+- Results of the comparative benchmark (MySQL vs MongoDB designs, run on laravel-mongo-auto-sync 4.1.0 in offline-agency/laravel-mongodb-blog): [BENCHMARK.md](BENCHMARK.md), raw reports under `docs/benchmarks/`.
+
+
+## [4.4.0] - 2026-12-13
+
+Opt-in growth limits, `mongo-sync:analyse` diagnostics and native parity tests.
+
+### Added
 - Opt-in growth limits (`limits.max_relationship_items`, `max_targets_per_write`, `max_embedded_copies`, `max_target_document_bytes`; `null` = unlimited, the default): a write over a limit throws `SyncLimitExceededException` (an `InvalidRequestException`) before the document or any target is written; `SyncTargetJob` checks them before its first write and fails with the same message. Never a silent truncation. See [docs/4.x/operations.md](docs/4.x/operations.md#growth-limits).
 - `mongo-sync:analyse`: `--deep` (stale, duplicate and orphan copies), `--dry-run` (lists the repair jobs with their targets, dispatches nothing), `--remove-orphans` (with `--deep --fix`), `--model`, `--ids`, `--limit` and `--format=json` (ids, counts and names only, no stored value or exception message). New exit codes: `2` for invalid options (nothing is read), `3` for a scan stopped by `--limit` without findings. See [docs/4.x/operations.md](docs/4.x/operations.md#analyse-and-repair).
 - `mongo-sync:sync-collection --dry-run` counts the jobs it would dispatch.
 - `mongo-sync:benchmark --payload=<bytes>` stores a filler field in each inserted document.
 - Differential tests against `mongodb/laravel-mongodb` embedded relations and [docs/4.x/native-interoperability.md](docs/4.x/native-interoperability.md) (supported and unsupported APIs).
-- `mongo-sync:watch` (opt-in): syncs the targets of writes made outside the package (raw driver, other services) from a MongoDB change stream on an allowlist of source models (`change_streams.models` or `--model`). Replica set or sharded cluster; pre-images checked at start; at-least-once with the resume token stored after each sync; external writes get the next source revision before their sync, so their copies are ordered with the package's writes; one active process per `--name` through a lease (`--wait` stands by); reopening after network and failover errors with exponential backoff; retries, then `on_failure` `stop` or `dead_letter`; graceful stop on `SIGTERM` / `--memory` / `--timeout`; `--status [--json]` (lag, lease, failures); `ChangeStreamReconnecting` and `ChangeEventFailed` events; drop / rename / invalidate / lost history exit `2` and ask for `mongo-sync:analyse --fix` then `--reset`. See [docs/4.x/change-streams.md](docs/4.x/change-streams.md).
-- Experimental, opt-in (`nested_targets.enabled`, default off): declared nested targets. A relationship can list `nestedTargets` paths of its target (for example `sections.articles`, `meta.pick`) where copies of the source are refreshed in place and removed on move / delete, on the synchronous and the background path (`NestedTargetSyncJob`). Paths are validated (allowlisted segments, `max_depth` 3, cycles rejected) and a write reaching more than `max_targets` targets throws `NestedTargetBudgetExceededException` before anything is written. No nested copy is ever placed by the package. See [docs/4.x/nested-targets.md](docs/4.x/nested-targets.md).
+
+### Changed
+- `mongo-sync:benchmark` is labelled as a CRUD diagnostic (the comparative benchmark lives in `offline-agency/laravel-mongodb-blog`); its table reports the operations timed, the total and the average per operation.
+
+### Fixed
+- `mongo-sync:benchmark` divided the batched read time (one query per chunk of up to 250 documents) by the number of documents: the read average is now per query.
+
+
+## [4.3.0] - 2026-12-12
+
+Opt-in durable background sync and the 4.x documentation.
+
+### Added
+- Opt-in durable background sync (roadmap F09, [docs/4.x/durable-sync.md](docs/4.x/durable-sync.md)): `durable_sync => 'outbox'` records one outbox intent per relationship in the source's database, in the MongoDB transaction of the source write (plain `save()` / `delete()` of a model with targets included), instead of pushing `SyncTargetJob`; `php artisan mongo-sync:outbox` applies the intents at least once (atomic claim with a lease, acknowledgement by the lease owner only, exponential backoff, dead letters after `outbox.max_attempts`, pruning after `outbox.retention_days`, `--setup` for the indexes, `--requeue-dead`). A standalone server is refused with `DurableSyncException` before anything is written; `'outbox_best_effort'` accepts a non-atomic intent there. New config keys `durable_sync` and `outbox.*`, `SyncTargetJob::make()`. Off by default: nothing changes without the option.
+
+### Documentation
+- README rewritten for 4.x; new 4.x guides (inverse embedded relationship sync, queued sync, denormalized read models, EmbedsOne / EmbedsMany propagation, FAQ, alternatives) whose examples are executed by `tests/Docs`.
+- Documentation checks (`composer docs:check`), `llms.txt` / `llms-full.txt` (`composer docs:llms`), and a weekly external link check.
+
+
+## [4.2.0] - 2026-12-12
+
+Stale-write protection of target copies and the `clean_embeds_one_targets` option. See [docs/4.x/concurrency.md](docs/4.x/concurrency.md) and [UPGRADE-4.2.md](UPGRADE-4.2.md) (new stored fields, no API removed).
+
+### Added
+- `clean_embeds_one_targets` option (`MONGO_AUTO_SYNC_CLEAN_EMBEDS_ONE_TARGETS`, default `false`): the synchronous path also removes the source from the `EmbedsOne` targets it stops referencing (`updateWithSync()` moves and `null`) and when it is deleted (`destroyWithSync()`, `batchHandleSubTarget()`), as the background path always does, so both paths leave the same documents (`tests/Concurrency/SyncQueueParityTest.php`: create, update, move, null, delete, repeated delete, SoftDeletes, `EmbedsOne` and `EmbedsMany`). Without it the synchronous path keeps the 3.x behaviour documented in 4.0 / 4.1 (the `EmbedsOne` copy stays); nothing that was kept before is removed unless the option is set. Only the copy of the source itself is removed: an `EmbedsOne` that holds another source is left as is.
 
 ### Changed
 - Sources of target sync (an `MDModel` with an `EmbedsOne` / `EmbedsMany` relationship that has a target) store `_sync_revision` (`1` on insert, incremented atomically by every update through the model, documents written by 4.1 included) and `_sync_epoch` (a random incarnation token set on insert); targets store `_sync_refs`, the revision, incarnation and state of each copy written on them. `_sync_epoch` and `_sync_refs` are hidden from `toArray()` / `toJson()` (`MDModel::getHidden()`); the mini models are unchanged. No migration: documents without these fields count as older than any revision and get them with their next write; 4.1 ignores them (rollback: drain the queues, `$unset` the fields if wanted).
 - `destroyWithSync()` removes the target copies after the delete query (4.1: right before it), from the stored state, as the background job does: a hard-deleted source leaves a deletion of its incarnation on its targets, a soft-deleted one a removal at its revision. A `deleted` listener now sees the copies still on the targets.
 - `storeWithSync()` / `updateWithSync()` with synchronous target writes read the revision of the saved source once (one more `find` per call).
 - `SyncTargetJob` payload version 3: carries the incarnation of the source (`sourceEpoch`); jobs queued by 4.1 (version 2) still run.
-- `mongo-sync:benchmark` is labelled as a CRUD diagnostic (the comparative benchmark lives in `offline-agency/laravel-mongodb-blog`); its table reports the operations timed, the total and the average per operation.
 
 ### Fixed
 - Stale writes of target copies ([roadmap B](docs/compatibility/roadmap.md#b-concurrency-p1)): a writer that read an older state of a source (an interleaved `updateWithSync()`, a delayed, reordered, retried or duplicated `SyncTargetJob`) could overwrite the copy of a newer state, add back a reference removed meanwhile (A -> B -> C moves run out of order) or the copy of a deleted source. Every target write is now stamped with the revision and incarnation of the source state it comes from and applied only when the target holds no newer state of that source (one pipeline update, atomic per document; a compare-and-set protocol on Queryable Encryption collections). A source inserted again with the `_id` of a deleted one is synced as a new document. Guarantees and limits: [docs/4.x/concurrency.md](docs/4.x/concurrency.md).
 - An update of a source kept the position of its copy in the `EmbedsMany` lists of its targets on the pipeline path only (de28a21): on a target collection that uses Queryable Encryption the copy was still pulled and pushed back at the end of the list. It is now replaced in place (an array filter; the positional operator under `w=0`, which refuses array filters). Copies of the same source already duplicated in an encrypted list are each replaced in place, not merged.
-- `mongo-sync:benchmark` divided the batched read time (one query per chunk of up to 250 documents) by the number of documents: the read average is now per query.
 
 ### Security
 - Low (S4, log injection): `InvalidRequestException("Field ... is not writable in relationship ...")` echoed a key of the client's referenced-relationship payload verbatim, so a key with line breaks forged log lines in an application that logs the exception (4.0.0 states that error messages do not include the payload). A plain field name is still quoted as before; any other key is shown as a JSON string of its first 64 characters, control and non-ASCII characters escaped (see [UPGRADE-4.2.md](UPGRADE-4.2.md)).
-
-### Documentation
-- README rewritten for 4.x; new 4.x guides (inverse embedded relationship sync, queued sync, denormalized read models, EmbedsOne / EmbedsMany propagation, FAQ, alternatives) whose examples are executed by `tests/Docs`.
-- Documentation checks (`composer docs:check`), `llms.txt` / `llms-full.txt` (`composer docs:llms`), and a weekly external link check.
 
 ### Known issues
 - Without `clean_embeds_one_targets` the synchronous path still leaves the source in the `EmbedsOne` targets it stops referencing or when it is deleted, while the background path removes it (4.0 / 4.1 known issue, unchanged by default).
 - Stale-write protection does not cover writes made outside the package (raw collection writes, `increment()`, mass updates), copies written by `updateRelationWithSync()` / `removeRelationWithSync()`, nor `target_additional_data`; `_sync_refs` entries are never pruned; under `w=0` on a Queryable Encryption collection the writes are not stamped. Details in [docs/4.x/concurrency.md](docs/4.x/concurrency.md#what-is-not-guaranteed).
 - The 4.0.0 known issue "Two `SyncTargetJob`s of the same source running at the same time can leave the older mini model on a target" is fixed.
-
 
 ## [4.1.0] - 2026-12-12
 

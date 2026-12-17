@@ -7,24 +7,24 @@ Evidence: **REPRODUCED** (observed with a test or probe; probes kept outside the
 
 | ID | Priority | Topic | Evidence | Proposed PR |
 | --- | --- | --- | --- | --- |
-| B | P1 | Concurrent workers can write old values | FIXED on `fix/p1-sync-correctness` (Unreleased): B1 stale writes refused, B2 sync/queue parity opt-in | `fix/p1-sync-correctness` |
+| B | P1 | Concurrent workers can write old values | FIXED in 4.2.0: B1 stale writes refused, B2 sync/queue parity opt-in | `fix/p1-sync-correctness` |
 | C | P0 (F02) | Jobs ignore the data connection (tenants) | FIXED, merged into `develop` (in PR #40) | `feat/f02-sync-context` |
 | A | **P0 – blocker for releasing 4.0** | Referenced relationships ownership (#46) | FIXED and included in develop (#93, #99, #106) | `feat/46-safe-referenced-writes` |
 | D-adapter | P2 | Package embedded relations vs laravel-mongodb relations | REPRODUCED | `refactor/embedded-relations-upstream` |
-| G | P2 | Growth limits (payload, fan-out, document size) | IMPLEMENTED (opt-in, Unreleased) | `feat/p2-limits-diagnostics` |
+| G | P2 | Growth limits (payload, fan-out, document size) | IMPLEMENTED (opt-in, 4.4.0) | `feat/p2-limits-diagnostics` |
 | R3 | P2 | Embedded increment events | REPRODUCED | part of D-adapter |
 | R7 | P3 | Dead `$dates` configuration | STATIC | `chore/dates-casts` |
 | E | P3 | Disable target sync per operation (#45/#47) | IMPLEMENTED, merged into `develop` (#94) | `feat/45-target-sync-opt-out` |
-| F | P3 | Advanced analyser | IMPLEMENTED (Unreleased) | `feat/p2-limits-diagnostics` |
-| H | P3 | Reproducible benchmark (#44) | STATIC | `docs/44-benchmark` |
+| F | P3 | Advanced analyser | IMPLEMENTED (4.4.0) | `feat/p2-limits-diagnostics` |
+| H | P3 | Reproducible benchmark (#44) | PUBLISHED: results of 4.1.0 (in 4.5.0) and of 4.6.0 ([BENCHMARK.md](../../BENCHMARK.md)); #44 closed | `docs/44-benchmark-results` |
 | I | P3 | PHP 8.3 (#82) | STATIC | maintainer decision |
 | D-coalescing | — | Coalescing A -> B -> C | REPRODUCED: no defect | none |
-| F09 | P1 | Durable delivery of background sync (crash between the source write and the enqueue) | REPRODUCED (`tests/Outbox/DurableOutboxTest.php`), IMPLEMENTED opt-in ([durable-sync.md](../4.x/durable-sync.md)) | `feat/p1-durable-outbox` |
+| F09 | P1 | Durable delivery of background sync (crash between the source write and the enqueue) | REPRODUCED (`tests/Outbox/DurableOutboxTest.php`), IMPLEMENTED opt-in in 4.3.0 ([durable-sync.md](../4.x/durable-sync.md)) | `feat/p1-durable-outbox` |
 | U | P2 | laravel-mongodb 5.11: deferred callbacks of a rolled-back `transaction()` run at the next commit | REPRODUCED | report upstream (mongodb/laravel-mongodb) |
 
 ## B. Concurrency (P1)
 
-- **Status (B1, stale writes):** fixed on `fix/p1-sync-correctness` (Unreleased, proposed 4.2.0). Sources carry `_sync_revision` (incremented atomically by every package write) and `_sync_epoch` (incarnation); every target write is stamped and conditional on the `_sync_refs` entry of the source on the target (one pipeline update, atomic per document; compare-and-set on Queryable Encryption collections); removals and deletions leave tombstones. Reproduced deterministically with barriers on the `saved` and `retrieved` events, for the synchronous and the queued path, reordered / duplicate / delayed jobs, A -> B -> C moves, delete vs stale update, re-insertion with the same `_id`, two sources on one target, ObjectId / string ids, two databases, 4.1 documents: `tests/Concurrency/StaleWriteTest.php`, `tests/Concurrency/StampedWriteRulesTest.php`. What is and is not guaranteed: [docs/4.x/concurrency.md](../4.x/concurrency.md).
+- **Status (B1, stale writes):** fixed in 4.2.0. Sources carry `_sync_revision` (incremented atomically by every package write) and `_sync_epoch` (incarnation); every target write is stamped and conditional on the `_sync_refs` entry of the source on the target (one pipeline update, atomic per document; compare-and-set on Queryable Encryption collections); removals and deletions leave tombstones. Reproduced deterministically with barriers on the `saved` and `retrieved` events, for the synchronous and the queued path, reordered / duplicate / delayed jobs, A -> B -> C moves, delete vs stale update, re-insertion with the same `_id`, two sources on one target, ObjectId / string ids, two databases, 4.1 documents: `tests/Concurrency/StaleWriteTest.php`, `tests/Concurrency/StampedWriteRulesTest.php`. What is and is not guaranteed: [docs/4.x/concurrency.md](../4.x/concurrency.md).
 - **Status (B2, sync / queue parity for `EmbedsOne` targets):** the synchronous path leaves the source in the `EmbedsOne` targets it stops referencing or when it is deleted (documented 3.x behaviour), the job removes it. Kept as the default; the `clean_embeds_one_targets` option gives the synchronous path the job's behaviour (`tests/Concurrency/SyncQueueParityTest.php`).
 - The text below is the original analysis.
 
@@ -85,7 +85,7 @@ Evidence: **REPRODUCED** (observed with a test or probe; probes kept outside the
 
 ## H. Benchmark (#44, P3)
 
-- Fixed (#105, `fix/benchmark-command-data-loss`; SoftDeletes leftovers fixed in 4.1.0, unreleased): `mongo-sync:benchmark` touched and deleted the first N documents of the collection, which could be existing data; it now works only on the documents it inserts, cleans up in `finally` and runs only in `local`/`testing` unless `--force`. Unreleased: the command is labelled as a CRUD diagnostic, its batched read is averaged per query (it was divided by the number of documents) and `--payload` stores a filler field; the comparative benchmark lives in `offline-agency/laravel-mongodb-blog`. Still open: run only on a dedicated database/collection, measure write response time and time to consistency separately (background sync), compare with MySQL on the same hardware, publish the reproducible script and raw results.
+- Fixed (#105, `fix/benchmark-command-data-loss`; SoftDeletes leftovers fixed in 4.1.0): `mongo-sync:benchmark` touched and deleted the first N documents of the collection, which could be existing data; it now works only on the documents it inserts, cleans up in `finally` and runs only in `local`/`testing` unless `--force`. Since 4.4.0 the command is labelled as a CRUD diagnostic, its batched read is averaged per query (it was divided by the number of documents) and `--payload` stores a filler field; the comparative benchmark lives in `offline-agency/laravel-mongodb-blog`. Still open: run only on a dedicated database/collection, measure write response time and time to consistency separately (background sync), compare with MySQL on the same hardware, publish the reproducible script and raw results.
 
 ## I. PHP 8.3 (#82, P3)
 

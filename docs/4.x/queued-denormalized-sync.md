@@ -150,7 +150,7 @@ $catalogItem = (new CatalogItem)->storeWithSync(new Request([
 ]));
 ```
 
-Stored documents are shown without `created_at` / `updated_at` and, from the Unreleased version on, without the sync bookkeeping fields `_sync_revision`, `_sync_epoch` and `_sync_refs` ([concurrency](concurrency.md)).
+Stored documents are shown without `created_at` / `updated_at` and, from 4.2.0 on, without the sync bookkeeping fields `_sync_revision`, `_sync_epoch` and `_sync_refs` ([concurrency](concurrency.md)).
 
 The catalog item is stored at once, with the brand copy the request sent. The brand's own list of items is a copy owned by the queue: until a worker runs, it is still empty.
 
@@ -257,7 +257,7 @@ php artisan queue:work redis --queue=catalog_sync
 | --- | --- | --- |
 | Eventual consistency | Between the write and the job, readers see the old copy. | Use synchronous mode for relationships that must be current right after the write. |
 | No ordering between jobs of the same source | Two quick renames handled by two workers can finish in either order; the job that runs last writes the copy it rebuilt from the stored source at that moment. | Usually self-correcting; run `mongo-sync:analyse` periodically ([consistency.md](consistency.md)). |
-| No durable outbox | If the process dies after the source write and before the job is queued, the job is lost and the copies stay stale until the next write of the source. A durable delivery design is **proposed, not released** ([design](../architecture/durable-sync-delivery.md), see its pull request). | After incidents run `mongo-sync:analyse` and repair with `--fix` or `mongo-sync:sync-collection` ([console-commands.md](console-commands.md)). |
+| No durable outbox | If the process dies after the source write and before the job is queued, the job is lost and the copies stay stale until the next write of the source. Since 4.3.0 an opt-in transactional outbox closes this gap ([durable background sync](durable-sync.md)); without it the job is lost. | After incidents run `mongo-sync:analyse` and repair with `--fix` or `mongo-sync:sync-collection` ([console-commands.md](console-commands.md)). |
 | Writes outside Eloquent | Raw queries and other services do not trigger the observer. | Re-sync with `mongo-sync:sync-collection`. |
 | Nested targets | Copies of copies (level 2) are not synchronised. | Re-save the intermediate document. |
 | `EmbedsOne` deletes | Background mode clears `EmbedsOne` inverses on delete; synchronous mode does not ([details](embedsone-embedsmany-propagation.md#known-limitation-embedsone-inverses-on-the-synchronous-path)). | Prefer background mode for those relationships. |

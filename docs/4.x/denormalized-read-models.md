@@ -188,7 +188,7 @@ Category::findOrFail($category->id)->updateWithSync(new Request(['name' => 'Tent
 Product::findOrFail($product->id)->updateWithSync(new Request(['name' => 'Trail tent 2P', 'price' => 22900]), [], ['request_type' => 'partial']);
 ```
 
-Stored documents are shown without `created_at` / `updated_at` and, from the Unreleased version on, without the sync bookkeeping fields `_sync_revision`, `_sync_epoch` and `_sync_refs` ([concurrency](concurrency.md)).
+Stored documents are shown without `created_at` / `updated_at` and, from 4.2.0 on, without the sync bookkeeping fields `_sync_revision`, `_sync_epoch` and `_sync_refs` ([concurrency](concurrency.md)).
 
 The product's category projection followed the rename:
 

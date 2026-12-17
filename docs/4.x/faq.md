@@ -122,7 +122,7 @@ $category->name = 'Data';
 $category->save();
 ```
 
-Stored documents are shown without `created_at` / `updated_at` and, from the Unreleased version on, without the sync bookkeeping fields `_sync_revision`, `_sync_epoch` and `_sync_refs` ([concurrency](concurrency.md)).
+Stored documents are shown without `created_at` / `updated_at` and, from 4.2.0 on, without the sync bookkeeping fields `_sync_revision`, `_sync_epoch` and `_sync_refs` ([concurrency](concurrency.md)).
 
 The plain `save()` renamed the category only; the article keeps the old copy:
 

@@ -1,4 +1,4 @@
-# Concurrency: stale writes of target copies (Unreleased, 4.2)
+# Concurrency: stale writes of target copies (4.2.0+)
 
 Target sync writes the mini model of a source on its targets after the source is saved: inside `storeWithSync()` / `updateWithSync()` / `destroyWithSync()` (synchronous path) or in a queued `SyncTargetJob` (background path). Up to 4.1, a writer that had read an older state of the source could write its copy after a writer of a newer state ([roadmap B](../compatibility/roadmap.md#b-concurrency-p1)): the target kept the older values, or got back a copy removed meanwhile. This page states what is guaranteed now, how, and what is not.
 
