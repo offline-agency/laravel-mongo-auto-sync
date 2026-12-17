@@ -160,11 +160,11 @@ php artisan vendor:publish --provider="OfflineAgency\MongoAutoSync\MongoAutoSync
 | `queue_connection` | `MONGO_AUTO_SYNC_QUEUE_CONNECTION` | `null` | Queue connection of `SyncTargetJob` (`null`: the application default). |
 | `queue_name` | `MONGO_AUTO_SYNC_QUEUE_NAME` | `null` | Queue of `SyncTargetJob` (`null`: the connection's default queue). |
 | `missing_relationships` | `MONGO_AUTO_SYNC_MISSING_RELATIONSHIPS` | `throw` | A full request without a declared relationship: `throw` an `InvalidRequestException`, or `keep` the stored relationship. |
-| `clean_embeds_one_targets` (Unreleased) | `MONGO_AUTO_SYNC_CLEAN_EMBEDS_ONE_TARGETS` | `false` | `true`: the synchronous path also removes the source from the `EmbedsOne` targets it stops referencing and when it is deleted, as the background path does. |
-| `durable_sync`, `outbox.*` (Unreleased) | `MONGO_AUTO_SYNC_DURABLE_SYNC` | `false` | `'outbox'`: background sync records transactional outbox intents applied by `mongo-sync:outbox` (replica set); `'outbox_best_effort'` also on a standalone server, without atomicity ([durable background sync](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/durable-sync.md)). |
-| `limits.*` (Unreleased) | | `null` (unlimited) | Opt-in growth limits checked before the first write ([operations runbook](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/operations.md#growth-limits)). |
-| `change_streams.*` (Unreleased) | | no models | Allowlist, state and failure collections, failure policy, lease, retries and logging of `mongo-sync:watch` ([change streams](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/change-streams.md)). |
-| `nested_targets.*` (Unreleased, experimental) | `MONGO_AUTO_SYNC_NESTED_TARGETS` | disabled | Declared copies inside the embedded documents of a target ([nested targets](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/nested-targets.md)). |
+| `clean_embeds_one_targets` (4.2.0) | `MONGO_AUTO_SYNC_CLEAN_EMBEDS_ONE_TARGETS` | `false` | `true`: the synchronous path also removes the source from the `EmbedsOne` targets it stops referencing and when it is deleted, as the background path does. |
+| `durable_sync`, `outbox.*` (4.3.0) | `MONGO_AUTO_SYNC_DURABLE_SYNC` | `false` | `'outbox'`: background sync records transactional outbox intents applied by `mongo-sync:outbox` (replica set); `'outbox_best_effort'` also on a standalone server, without atomicity ([durable background sync](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/durable-sync.md)). |
+| `limits.*` (4.4.0) | | `null` (unlimited) | Opt-in growth limits checked before the first write ([operations runbook](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/operations.md#growth-limits)). |
+| `change_streams.*` (4.5.0) | | no models | Allowlist, state and failure collections, failure policy, lease, retries and logging of `mongo-sync:watch` ([change streams](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/change-streams.md)). |
+| `nested_targets.*` (4.6.0, experimental) | `MONGO_AUTO_SYNC_NESTED_TARGETS` | disabled | Declared copies inside the embedded documents of a target ([nested targets](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/nested-targets.md)). |
 | `logging` | `MONGO_AUTO_SYNC_LOGGING` | `false` | Log the sync calls at `debug` level (no request values). |
 | `context_resolver` | | `null` | A `SyncContextResolver` class for tenant databases selected at runtime ([multi-tenancy](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/multi-tenancy.md)). |
 | `model_path`, `model_namespace` | | `app/Models`, `App\Models` | Where the console commands look for models. |
@@ -390,11 +390,11 @@ Next: [getting started](https://github.com/offline-agency/laravel-mongo-auto-syn
 | Who writes the copies | the `*WithSync()` call, before it returns | a queue worker running `SyncTargetJob` |
 | Consistency | current when the call returns | **eventually consistent** |
 | Plain `save()` / `delete()` | copies not touched | the package's Eloquent observer queues a job when references or copied fields changed |
-| `destroyWithSync()` and `EmbedsOne` inverses | not cleared (3.x behaviour); cleared with `clean_embeds_one_targets=true` (Unreleased) | cleared |
-| Concurrent writes of the same source | the newest state wins: target writes are conditional on the source revision (Unreleased, [concurrency](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/concurrency.md)) | same: a delayed, reordered or retried job never overwrites a newer copy nor adds back a removed one |
+| `destroyWithSync()` and `EmbedsOne` inverses | not cleared (3.x behaviour); cleared with `clean_embeds_one_targets=true` (4.2.0+) | cleared |
+| Concurrent writes of the same source | the newest state wins: target writes are conditional on the source revision (4.2.0+, [concurrency](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/concurrency.md)) | same: a delayed, reordered or retried job never overwrites a newer copy nor adds back a removed one |
 | Inside a transaction | copy writes join it | the job is queued at commit, dropped on rollback |
-| Process crash after the source write | n/a | the owed job is lost, unless the opt-in outbox is on (Unreleased, [durable background sync](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/durable-sync.md)) |
-| Nested targets (level > 1) | not synchronised, unless declared (Unreleased, experimental: [nested targets](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/nested-targets.md)) | same |
+| Process crash after the source write | n/a | the owed job is lost, unless the opt-in outbox is on (4.3.0+, [durable background sync](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/durable-sync.md)) |
+| Nested targets (level > 1) | not synchronised, unless declared (4.6.0+, experimental: [nested targets](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/nested-targets.md)) | same |
 | Requires | nothing | a running worker |
 
 To queue the copies, set the variables and run a worker on the same connection and queue:
@@ -440,7 +440,7 @@ How to read it:
 - AutoSync queue is the time of the call only: the copies are written later by a worker. Until every copy is written (end-to-end consistency) a category rename took 29.86 ms at p50; [BENCHMARK.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/BENCHMARK.md) has the consistency time of every write. Queueing moves the work, it does not remove it.
 - Database commands per call (p50): article detail MySQL 2, MongoDB refs 2, AutoSync sync 1, AutoSync queue 1, Manual copies 1; category rename MySQL 1, MongoDB refs 1, AutoSync sync 6, AutoSync queue 4, Manual copies 2. Embedded copies save the second query of a read and pay one more update per document that holds a copy when a copied field changes; whether that pays off depends on the operation and the size, as the table shows.
 - One machine per run, one client, no concurrency: the numbers compare designs, they do not predict your production latency. Every run checks that the five implementations return the same data and keep both directions of every link consistent.
-- v4.1.0 does not keep the order of an EmbedsMany list when a copied source changes (the copy moves to the end; fixed in the Unreleased version): the run counted AutoSync sync 4993, AutoSync queue 4993 order-only differences, checked with `--link-order=unordered`.
+- v4.1.0 does not keep the order of an EmbedsMany list when a copied source changes (the copy moves to the end; fixed in 4.2.0): the run counted AutoSync sync 4993, AutoSync queue 4993 order-only differences, checked with `--link-order=unordered`.
 <!-- benchmark-summary:end -->
 
 Fairness rules, environment and how to reproduce the run: [BENCHMARK.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/BENCHMARK.md). Figures are published only from committed result files. The package's own `mongo-sync:benchmark` command is a CRUD diagnostic for one model, not this comparison. Guidance for your own models: [docs/4.x/performance.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/performance.md).
@@ -457,11 +457,11 @@ CI ([build-ci.yml](https://github.com/offline-agency/laravel-mongo-auto-sync/blo
 
 Limits to know before you adopt it:
 
-- One level of targets: copies of copies are not synchronised (Unreleased, experimental: declared [nested targets](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/nested-targets.md)).
+- One level of targets: copies of copies are not synchronised (4.6.0+, experimental: declared [nested targets](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/nested-targets.md)).
 - Plain `save()` / `delete()` propagate only in background mode; raw queries never do.
-- In synchronous mode, deleting or unlinking a source does not clear `EmbedsOne` inverses (unless `clean_embeds_one_targets` is on, Unreleased).
-- Concurrent writes (or jobs) of the same source are not ordered; on 4.1 the last one wins (Unreleased: the newest state wins, [concurrency](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/concurrency.md)).
-- No durable outbox in background mode on 4.1 (Unreleased: an opt-in transactional outbox, [durable background sync](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/durable-sync.md)); repair with `mongo-sync:analyse --fix` or `mongo-sync:sync-collection`.
+- In synchronous mode, deleting or unlinking a source does not clear `EmbedsOne` inverses (unless `clean_embeds_one_targets` is on, 4.2.0+).
+- Concurrent writes (or jobs) of the same source are not ordered; up to 4.1 the last one wins (4.2.0+: the newest state wins, [concurrency](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/concurrency.md)).
+- No durable outbox in background mode by default (4.3.0+: an opt-in transactional outbox, [durable background sync](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/durable-sync.md)); repair with `mongo-sync:analyse --fix` or `mongo-sync:sync-collection`.
 - The source stores the copy the request sends; validate relationship payloads in your application ([security](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/security.md)).
 
 Every limit with its workaround: [docs/4.x/known-limitations.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/known-limitations.md) and the [Known issues of the CHANGELOG](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/CHANGELOG.md#known-issues).
@@ -482,17 +482,17 @@ The external site https://docs.offlineagency.com/laravel-mongo-auto-sync/ docume
 | Command | What it does |
 | --- | --- |
 | `php artisan mongo-sync:check-config` | Validates the `$mongoRelation` declarations (types, models, target keys). |
-| `php artisan mongo-sync:analyse [--fix] [--deep] [--dry-run] [--format=json]` | Finds references whose target does not embed the source back; `--fix` queues a `SyncTargetJob` for each. `--deep`, `--dry-run`, scope options and JSON output: Unreleased ([operations runbook](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/operations.md)). |
+| `php artisan mongo-sync:analyse [--fix] [--deep] [--dry-run] [--format=json]` | Finds references whose target does not embed the source back; `--fix` queues a `SyncTargetJob` for each. `--deep`, `--dry-run`, scope options and JSON output: 4.4.0+ ([operations runbook](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/operations.md)). |
 | `php artisan mongo-sync:sync-collection "App\Models\Post" [--dry-run]` | Queues a `SyncTargetJob` for every document of a model, in either sync mode (it adds and rewrites copies, it does not remove them). |
-| `php artisan mongo-sync:benchmark "App\Models\Post" 100 [--payload=1024] [--force]` | CRUD diagnostic: times insert, a batched read (averaged per query, Unreleased), update and delete of temporary documents of a model. |
-| `php artisan mongo-sync:outbox` (Unreleased) | Applies the outbox intents of [durable background sync](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/durable-sync.md). |
-| `php artisan mongo-sync:watch` (Unreleased) | Syncs writes made outside the package from a change stream; `--wait`, `--memory`, `--status` ([change streams](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/change-streams.md)). |
+| `php artisan mongo-sync:benchmark "App\Models\Post" 100 [--payload=1024] [--force]` | CRUD diagnostic: times insert, a batched read (averaged per query since 4.4.0), update and delete of temporary documents of a model. |
+| `php artisan mongo-sync:outbox` (4.3.0) | Applies the outbox intents of [durable background sync](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/durable-sync.md). |
+| `php artisan mongo-sync:watch` (4.5.0) | Syncs writes made outside the package from a change stream; `--wait`, `--memory`, `--status` ([change streams](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/change-streams.md)). |
 | `php artisan drop:collection Post [--force]` | Destroys every document of the model with `destroyWithSync()`. The argument is the model's class base name. |
 | `php artisan model-doc:generate Post` | Prints a PHPDoc block for the model (argument: the class base name). |
 
 `mongo-sync:benchmark` and `drop:collection` run only in the `local` and `testing` environments unless `--force` is passed. Details and exit codes: [docs/4.x/console-commands.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/console-commands.md).
 
-Package exceptions extend `MongoAutoSyncException`: `InvalidRequestException`, `InvalidConfigurationException`, `InvalidRelationshipException`, `ModelNotFoundException` (console commands only, not Eloquent's), `SyncContextException`, `ReferencedConflictException` and `ConstrainedWriteMissedException`; Unreleased: `DurableSyncException`, `SyncLimitExceededException`, `ChangeStreamResyncRequiredException`, `ChangeStreamLeaseException`, `NestedTargetBudgetExceededException` ([error handling](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/error-handling.md)).
+Package exceptions extend `MongoAutoSyncException`: `InvalidRequestException`, `InvalidConfigurationException`, `InvalidRelationshipException`, `ModelNotFoundException` (console commands only, not Eloquent's), `SyncContextException`, `ReferencedConflictException` and `ConstrainedWriteMissedException`; 4.3.0+: `DurableSyncException`; 4.4.0+: `SyncLimitExceededException`; 4.5.0+: `ChangeStreamResyncRequiredException`, `ChangeStreamLeaseException`; 4.6.0+: `NestedTargetBudgetExceededException` ([error handling](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/error-handling.md)).
 
 ## Quality and support
 
@@ -536,7 +536,7 @@ The external site https://docs.offlineagency.com/laravel-mongo-auto-sync/ docume
 | [Installation](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/installation.md) | Requirements, `composer require`, the MongoDB connection, publishing the config |
 | [Configuration](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/configuration.md) | Every key of `config/laravel-mongo-auto-sync.php` and its environment variable |
 | [Migrating from 3.x to 4.x](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/migration-3x-to-4x.md) | The upgrade path, with links to the detailed upgrade guides |
-| [Upgrading from 4.1 to 4.2](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/UPGRADE-4.2.md) (Unreleased) | Revision fields on sources and targets, `clean_embeds_one_targets`, the message of a non-writable field |
+| [Upgrading from 4.1 to 4.2](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/UPGRADE-4.2.md) | Revision fields on sources and targets, `clean_embeds_one_targets`, the message of a non-writable field |
 
 ## Guides by task
 
@@ -561,20 +561,20 @@ Each of these pages contains an example that `tests/Docs/ExamplesTest.php` runs 
 | [Synchronous vs background sync](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/sync-modes.md) | The two sync modes, how to switch, and per-operation opt-outs |
 | [Transactions](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/transactions.md) | The `'transaction' => true` option, replica-set requirement, atomicity limits |
 | [Multi-tenancy and connections](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/multi-tenancy.md) | Sources on other connections and tenant databases (summary) |
-| [Nested targets](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/nested-targets.md) (Unreleased, experimental) | Declared copies inside the embedded documents of a target: paths, validation, fan-out budget |
+| [Nested targets](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/nested-targets.md) (4.6.0, experimental) | Declared copies inside the embedded documents of a target: paths, validation, fan-out budget |
 
 ## Operations
 
 | Page | What it answers |
 | --- | --- |
 | [Queue workers](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/queue-workers.md) | Running workers for `SyncTargetJob`, retries, failed jobs, deploys |
-| [Durable background sync](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/durable-sync.md) (Unreleased) | Opt-in transactional outbox: intents committed with the source write, the `mongo-sync:outbox` worker |
-| [Change streams](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/change-streams.md) (Unreleased) | `mongo-sync:watch`: syncing writes made outside the package, running it in production, guarantees and limits |
+| [Durable background sync](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/durable-sync.md) (4.3.0) | Opt-in transactional outbox: intents committed with the source write, the `mongo-sync:outbox` worker |
+| [Change streams](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/change-streams.md) (4.5.0) | `mongo-sync:watch`: syncing writes made outside the package, running it in production, guarantees and limits |
 | [Consistency model](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/consistency.md) | Idempotency, concurrency, stale writes, eventual consistency, job ordering |
 | [Performance tuning](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/performance.md) | Cost model of a sync, fan-out, document size, indexes, chunking |
 | [Console commands](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/console-commands.md) | Every Artisan command of the package: signature, options, exit codes |
 | [Troubleshooting](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/troubleshooting.md) | Symptoms, causes and fixes |
-| [Operations runbook](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/operations.md) (Unreleased) | Growth limits, `mongo-sync:analyse --deep` / `--dry-run` / JSON, repair, exit codes |
+| [Operations runbook](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/operations.md) (4.4.0) | Growth limits, `mongo-sync:analyse --deep` / `--dry-run` / JSON, repair, exit codes |
 
 ## Reference
 
@@ -585,7 +585,7 @@ Each of these pages contains an example that `tests/Docs/ExamplesTest.php` runs 
 | [Security and data integrity](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/security.md) | What the package validates, what it leaves to your application, safe operation of workers and console commands |
 | [Known limitations](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/known-limitations.md) | Consolidated known issues of 4.0 and 4.1 |
 | [Compatibility](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/compatibility.md) | Supported PHP, Laravel, laravel-mongodb, ext-mongodb and MongoDB versions |
-| [Native interoperability](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/native-interoperability.md) (Unreleased) | Embedded relations compared with the native laravel-mongodb ones: supported and unsupported APIs |
+| [Native interoperability](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/native-interoperability.md) (4.4.0) | Embedded relations compared with the native laravel-mongodb ones: supported and unsupported APIs |
 
 Topic pages kept at their historical location (linked from the CHANGELOG and the upgrade guides):
 
@@ -605,9 +605,9 @@ Compatibility evidence:
 | Benchmark | [BENCHMARK.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/BENCHMARK.md) |
 | Security policy and vulnerability reporting | [security.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/security.md#reporting-a-vulnerability) |
 | Contributing | [CONTRIBUTING.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/CONTRIBUTING.md) |
-| Concurrent writers of a source: stale-write protection of target copies (Unreleased) | [concurrency.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/concurrency.md) |
+| Concurrent writers of a source: stale-write protection of target copies (4.2.0) | [concurrency.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/concurrency.md) |
 | Changelog | [CHANGELOG.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/CHANGELOG.md) |
-| Upgrade guides | [3.x to 4.0](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/UPGRADE-4.0.md), [4.0 to 4.1](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/UPGRADE-4.1.md), [4.1 to 4.2](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/UPGRADE-4.2.md) (Unreleased) |
+| Upgrade guides | [3.x to 4.0](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/UPGRADE-4.0.md), [4.0 to 4.1](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/UPGRADE-4.1.md), [4.1 to 4.2](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/UPGRADE-4.2.md) |
 | Historical: issue triage before the 4.0.0 release | [compatibility/issue-triage.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/compatibility/issue-triage.md) |
 | Proposals, **not implemented** | [compatibility/roadmap.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/compatibility/roadmap.md) |
 
@@ -615,11 +615,11 @@ Compatibility evidence:
 
 These documents are designs pending approval. They describe possible future behaviour, **not** what any 4.x release does: do not rely on them.
 
-- [Stale-write protection for projections (F03)](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/architecture/stale-write-protection.md): implemented, with changes, in the Unreleased version, see [concurrency.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/concurrency.md)
-- [Durable delivery of target sync (F09)](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/architecture/durable-sync-delivery.md): implemented as an opt-in outbox in the Unreleased version, see [durable-sync.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/durable-sync.md)
-- [Recursive target synchronisation (F10)](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/architecture/recursive-target-sync.md): declared nested targets are implemented as an experimental opt-in in the Unreleased version, see [nested-targets.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/nested-targets.md)
+- [Stale-write protection for projections (F03)](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/architecture/stale-write-protection.md): implemented, with changes, in 4.2.0, see [concurrency.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/concurrency.md)
+- [Durable delivery of target sync (F09)](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/architecture/durable-sync-delivery.md): implemented as an opt-in outbox in 4.3.0, see [durable-sync.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/durable-sync.md)
+- [Recursive target synchronisation (F10)](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/architecture/recursive-target-sync.md): declared nested targets are implemented as an experimental opt-in in 4.6.0, see [nested-targets.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/nested-targets.md)
 - [Projection registry and services (F11)](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/architecture/projection-services.md)
-- [External-write change-stream adapter (F22)](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/architecture/change-stream-adapter.md): implemented in the Unreleased version as `mongo-sync:watch`, see [change-streams.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/change-streams.md).
+- [External-write change-stream adapter (F22)](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/architecture/change-stream-adapter.md): implemented in 4.5.0 as `mongo-sync:watch`, see [change-streams.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/change-streams.md).
 - [Geospatial utilities (proposal)](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/proposals/geospatial-utilities.md)
 
 ## Maintainer handoff
@@ -793,11 +793,11 @@ php artisan vendor:publish --provider="OfflineAgency\MongoAutoSync\MongoAutoSync
 | `logging` | `MONGO_AUTO_SYNC_LOGGING` | `false` | Log `storeWithSync started ...` / `updateWithSync started ...` at `debug` level. |
 | `missing_relationships` | `MONGO_AUTO_SYNC_MISSING_RELATIONSHIPS` | `'throw'` | What a **full** request without a relationship key does: `'throw'` raises `InvalidRequestException` before anything is written; `'keep'` keeps the stored relationship and refreshes its targets, as a partial request does. Any other value: `InvalidConfigurationException`. See [embedded-relationships.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/embedded-relationships.md#full-and-partial-requests). |
 | `context_resolver` | | `null` | `null`, or the class name of an implementation of `OfflineAgency\MongoAutoSync\Context\SyncContextResolver`, for tenant databases selected at runtime. See [multi-tenancy.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/multi-tenancy.md). |
-| `durable_sync` (Unreleased) | `MONGO_AUTO_SYNC_DURABLE_SYNC` | `false` | Background sync only. `'outbox'`: one outbox intent per relationship, committed in the transaction of the source write (replica set; a standalone server is refused with `DurableSyncException`); `'outbox_best_effort'`: the same without atomicity. The intents are applied by `mongo-sync:outbox`. See [durable-sync.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/durable-sync.md). |
-| `outbox` (Unreleased) | `MONGO_AUTO_SYNC_OUTBOX_COLLECTION` (`collection`) | `collection` `'mongo_sync_outbox'`, `max_attempts` `5`, `backoff_seconds` `10`, `max_backoff_seconds` `3600`, `lease_seconds` `60`, `retention_days` `7` | `mongo-sync:outbox`: the intents collection, retries with exponential backoff before a dead letter, the claim lease, how long applied intents are kept. See [durable-sync.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/durable-sync.md). |
-| `limits` (Unreleased) | | `max_relationship_items`, `max_targets_per_write`, `max_embedded_copies`, `max_target_document_bytes`: all `null` (unlimited) | Opt-in growth limits checked before the first write; a write over a limit throws `SyncLimitExceededException` (the background job fails). See [operations.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/operations.md#growth-limits). |
-| `change_streams` (Unreleased) | | `models` `[]`, `state_collection` `'mongo_sync_stream_state'`, `failed_collection` `'mongo_sync_stream_failures'`, `on_failure` `'stop'`, `event_attempts` `3`, `lease_seconds` `30`, `reconnect_attempts` `10`, `backoff_ms` `500`, `max_backoff_ms` `30000`, `max_await_ms` `1000`, `check_pre_images` `true`, `log_channel` `null`, `log_level` `'warning'` | `mongo-sync:watch`: the allowlist of source models, where resume tokens, leases and dead-lettered events are stored, what a failing event does, the lease, retries and backoff, the pre-image check and logging. See [change-streams.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/change-streams.md). |
-| `nested_targets` (Unreleased, experimental) | `MONGO_AUTO_SYNC_NESTED_TARGETS` (`enabled`) | `enabled` `false`, `max_depth` `3`, `max_targets` `500` | Declared copies inside the embedded documents of a target (`nestedTargets` of a relationship): the flag, the deepest path, the fan-out budget per write. See [nested-targets.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/nested-targets.md). |
+| `durable_sync` (4.3.0) | `MONGO_AUTO_SYNC_DURABLE_SYNC` | `false` | Background sync only. `'outbox'`: one outbox intent per relationship, committed in the transaction of the source write (replica set; a standalone server is refused with `DurableSyncException`); `'outbox_best_effort'`: the same without atomicity. The intents are applied by `mongo-sync:outbox`. See [durable-sync.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/durable-sync.md). |
+| `outbox` (4.3.0) | `MONGO_AUTO_SYNC_OUTBOX_COLLECTION` (`collection`) | `collection` `'mongo_sync_outbox'`, `max_attempts` `5`, `backoff_seconds` `10`, `max_backoff_seconds` `3600`, `lease_seconds` `60`, `retention_days` `7` | `mongo-sync:outbox`: the intents collection, retries with exponential backoff before a dead letter, the claim lease, how long applied intents are kept. See [durable-sync.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/durable-sync.md). |
+| `limits` (4.4.0) | | `max_relationship_items`, `max_targets_per_write`, `max_embedded_copies`, `max_target_document_bytes`: all `null` (unlimited) | Opt-in growth limits checked before the first write; a write over a limit throws `SyncLimitExceededException` (the background job fails). See [operations.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/operations.md#growth-limits). |
+| `change_streams` (4.5.0) | | `models` `[]`, `state_collection` `'mongo_sync_stream_state'`, `failed_collection` `'mongo_sync_stream_failures'`, `on_failure` `'stop'`, `event_attempts` `3`, `lease_seconds` `30`, `reconnect_attempts` `10`, `backoff_ms` `500`, `max_backoff_ms` `30000`, `max_await_ms` `1000`, `check_pre_images` `true`, `log_channel` `null`, `log_level` `'warning'` | `mongo-sync:watch`: the allowlist of source models, where resume tokens, leases and dead-lettered events are stored, what a failing event does, the lease, retries and backoff, the pre-image check and logging. See [change-streams.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/change-streams.md). |
+| `nested_targets` (4.6.0, experimental) | `MONGO_AUTO_SYNC_NESTED_TARGETS` (`enabled`) | `enabled` `false`, `max_depth` `3`, `max_targets` `500` | Declared copies inside the embedded documents of a target (`nestedTargets` of a relationship): the flag, the deepest path, the fan-out budget per write. See [nested-targets.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/nested-targets.md). |
 
 `queue_connection` and `queue_name` are read when a job is dispatched (`SyncTargetJob::dispatchFor()` in `src/Jobs/SyncTargetJob.php`); `use_background_sync` is read at every write; the console keys are read when a command runs.
 
@@ -971,7 +971,7 @@ $contract = (new Contract)->storeWithSync(new Request([
 ]));
 ```
 
-Stored documents are shown without `created_at` / `updated_at` and, from the Unreleased version on, without the sync bookkeeping fields `_sync_revision`, `_sync_epoch` and `_sync_refs` ([concurrency](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/concurrency.md)).
+Stored documents are shown without `created_at` / `updated_at` and, from 4.2.0 on, without the sync bookkeeping fields `_sync_revision`, `_sync_epoch` and `_sync_refs` ([concurrency](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/concurrency.md)).
 
 The `contracts` collection stores what the request sent:
 
@@ -1225,7 +1225,7 @@ $catalogItem = (new CatalogItem)->storeWithSync(new Request([
 ]));
 ```
 
-Stored documents are shown without `created_at` / `updated_at` and, from the Unreleased version on, without the sync bookkeeping fields `_sync_revision`, `_sync_epoch` and `_sync_refs` ([concurrency](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/concurrency.md)).
+Stored documents are shown without `created_at` / `updated_at` and, from 4.2.0 on, without the sync bookkeeping fields `_sync_revision`, `_sync_epoch` and `_sync_refs` ([concurrency](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/concurrency.md)).
 
 The catalog item is stored at once, with the brand copy the request sent. The brand's own list of items is a copy owned by the queue: until a worker runs, it is still empty.
 
@@ -1332,7 +1332,7 @@ php artisan queue:work redis --queue=catalog_sync
 | --- | --- | --- |
 | Eventual consistency | Between the write and the job, readers see the old copy. | Use synchronous mode for relationships that must be current right after the write. |
 | No ordering between jobs of the same source | Two quick renames handled by two workers can finish in either order; the job that runs last writes the copy it rebuilt from the stored source at that moment. | Usually self-correcting; run `mongo-sync:analyse` periodically ([consistency.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/consistency.md)). |
-| No durable outbox | If the process dies after the source write and before the job is queued, the job is lost and the copies stay stale until the next write of the source. A durable delivery design is **proposed, not released** ([design](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/architecture/durable-sync-delivery.md), see its pull request). | After incidents run `mongo-sync:analyse` and repair with `--fix` or `mongo-sync:sync-collection` ([console-commands.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/console-commands.md)). |
+| No durable outbox | If the process dies after the source write and before the job is queued, the job is lost and the copies stay stale until the next write of the source. Since 4.3.0 an opt-in transactional outbox closes this gap ([durable background sync](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/durable-sync.md)); without it the job is lost. | After incidents run `mongo-sync:analyse` and repair with `--fix` or `mongo-sync:sync-collection` ([console-commands.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/console-commands.md)). |
 | Writes outside Eloquent | Raw queries and other services do not trigger the observer. | Re-sync with `mongo-sync:sync-collection`. |
 | Nested targets | Copies of copies (level 2) are not synchronised. | Re-save the intermediate document. |
 | `EmbedsOne` deletes | Background mode clears `EmbedsOne` inverses on delete; synchronous mode does not ([details](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/embedsone-embedsmany-propagation.md#known-limitation-embedsone-inverses-on-the-synchronous-path)). | Prefer background mode for those relationships. |
@@ -1535,7 +1535,7 @@ Category::findOrFail($category->id)->updateWithSync(new Request(['name' => 'Tent
 Product::findOrFail($product->id)->updateWithSync(new Request(['name' => 'Trail tent 2P', 'price' => 22900]), [], ['request_type' => 'partial']);
 ```
 
-Stored documents are shown without `created_at` / `updated_at` and, from the Unreleased version on, without the sync bookkeeping fields `_sync_revision`, `_sync_epoch` and `_sync_refs` ([concurrency](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/concurrency.md)).
+Stored documents are shown without `created_at` / `updated_at` and, from 4.2.0 on, without the sync bookkeeping fields `_sync_revision`, `_sync_epoch` and `_sync_refs` ([concurrency](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/concurrency.md)).
 
 The product's category projection followed the rename:
 
@@ -1749,7 +1749,7 @@ $player = (new Player)->storeWithSync(new Request([
 ]));
 ```
 
-Stored documents are shown without `created_at` / `updated_at` and, from the Unreleased version on, without the sync bookkeeping fields `_sync_revision`, `_sync_epoch` and `_sync_refs` ([concurrency](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/concurrency.md)).
+Stored documents are shown without `created_at` / `updated_at` and, from 4.2.0 on, without the sync bookkeeping fields `_sync_revision`, `_sync_epoch` and `_sync_refs` ([concurrency](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/concurrency.md)).
 
 <!-- example:team-players:stored teams -->
 ```json
@@ -2044,7 +2044,7 @@ $category->name = 'Data';
 $category->save();
 ```
 
-Stored documents are shown without `created_at` / `updated_at` and, from the Unreleased version on, without the sync bookkeeping fields `_sync_revision`, `_sync_epoch` and `_sync_refs` ([concurrency](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/concurrency.md)).
+Stored documents are shown without `created_at` / `updated_at` and, from 4.2.0 on, without the sync bookkeeping fields `_sync_revision`, `_sync_epoch` and `_sync_refs` ([concurrency](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/concurrency.md)).
 
 The plain `save()` renamed the category only; the article keeps the old copy:
 
@@ -3280,7 +3280,7 @@ File: `docs/4.x/known-limitations.md` (https://github.com/offline-agency/laravel
 
 # Known limitations
 
-The known issues of 4.x, grouped by area. The authoritative lists are the "Known issues" sections of the CHANGELOG, for [4.1.0](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/CHANGELOG.md#known-issues) and [4.0.0](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/CHANGELOG.md#known-issues-1); a 4.0.0 issue fixed in 4.1 is not repeated here.
+The known issues of 4.x, grouped by area. The authoritative lists are the "Known issues" sections of the CHANGELOG, for [4.2.0](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/CHANGELOG.md#known-issues), [4.1.0](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/CHANGELOG.md#known-issues-1) and [4.0.0](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/CHANGELOG.md#known-issues-2); an issue fixed in a later version is not repeated here.
 
 ## Sync scope
 
@@ -3560,7 +3560,7 @@ A concise path. The details are in [UPGRADE-4.0.md](https://github.com/offline-a
 - Drain the queue: 3.x `SyncTargetJob`s cannot be unserialised by 4.x.
 
 ```bash
-composer require offline-agency/laravel-mongo-auto-sync:^4.1
+composer require offline-agency/laravel-mongo-auto-sync:^4.6
 ```
 
 ## 2. Driver: `jenssegers/mongodb` to `mongodb/laravel-mongodb` 5
@@ -3916,43 +3916,79 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) 
 
 ## [Unreleased]
 
-Proposed version: 4.2.0 (minor: new stored fields, a new opt-in option, no API removed). See [docs/4.x/concurrency.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/concurrency.md) and [UPGRADE-4.2.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/UPGRADE-4.2.md).
+## [4.6.0] - 2026-12-16
+
+Experimental declared nested targets.
 
 ### Added
-- `clean_embeds_one_targets` option (`MONGO_AUTO_SYNC_CLEAN_EMBEDS_ONE_TARGETS`, default `false`): the synchronous path also removes the source from the `EmbedsOne` targets it stops referencing (`updateWithSync()` moves and `null`) and when it is deleted (`destroyWithSync()`, `batchHandleSubTarget()`), as the background path always does, so both paths leave the same documents (`tests/Concurrency/SyncQueueParityTest.php`: create, update, move, null, delete, repeated delete, SoftDeletes, `EmbedsOne` and `EmbedsMany`). Without it the synchronous path keeps the 3.x behaviour documented in 4.0 / 4.1 (the `EmbedsOne` copy stays); nothing that was kept before is removed unless the option is set. Only the copy of the source itself is removed: an `EmbedsOne` that holds another source is left as is.
-- Opt-in durable background sync (roadmap F09, [docs/4.x/durable-sync.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/durable-sync.md)): `durable_sync => 'outbox'` records one outbox intent per relationship in the source's database, in the MongoDB transaction of the source write (plain `save()` / `delete()` of a model with targets included), instead of pushing `SyncTargetJob`; `php artisan mongo-sync:outbox` applies the intents at least once (atomic claim with a lease, acknowledgement by the lease owner only, exponential backoff, dead letters after `outbox.max_attempts`, pruning after `outbox.retention_days`, `--setup` for the indexes, `--requeue-dead`). A standalone server is refused with `DurableSyncException` before anything is written; `'outbox_best_effort'` accepts a non-atomic intent there. New config keys `durable_sync` and `outbox.*`, `SyncTargetJob::make()`. Off by default: nothing changes without the option.
+- Experimental, opt-in (`nested_targets.enabled`, default off): declared nested targets. A relationship can list `nestedTargets` paths of its target (for example `sections.articles`, `meta.pick`) where copies of the source are refreshed in place and removed on move / delete, on the synchronous and the background path (`NestedTargetSyncJob`). Paths are validated (allowlisted segments, `max_depth` 3, cycles rejected) and a write reaching more than `max_targets` targets throws `NestedTargetBudgetExceededException` before anything is written. No nested copy is ever placed by the package. See [docs/4.x/nested-targets.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/nested-targets.md).
+
+
+## [4.5.0] - 2026-12-15
+
+`mongo-sync:watch`: syncing writes made outside the package from a change stream; benchmark results.
+
+### Added
+- `mongo-sync:watch` (opt-in): syncs the targets of writes made outside the package (raw driver, other services) from a MongoDB change stream on an allowlist of source models (`change_streams.models` or `--model`). Replica set or sharded cluster; pre-images checked at start; at-least-once with the resume token stored after each sync; external writes get the next source revision before their sync, so their copies are ordered with the package's writes; one active process per `--name` through a lease (`--wait` stands by); reopening after network and failover errors with exponential backoff; retries, then `on_failure` `stop` or `dead_letter`; graceful stop on `SIGTERM` / `--memory` / `--timeout`; `--status [--json]` (lag, lease, failures); `ChangeStreamReconnecting` and `ChangeEventFailed` events; drop / rename / invalidate / lost history exit `2` and ask for `mongo-sync:analyse --fix` then `--reset`. See [docs/4.x/change-streams.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/change-streams.md).
+
+### Documentation
+- Results of the comparative benchmark (MySQL vs MongoDB designs, run on laravel-mongo-auto-sync 4.1.0 in offline-agency/laravel-mongodb-blog): [BENCHMARK.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/BENCHMARK.md), raw reports under `docs/benchmarks/`.
+
+
+## [4.4.0] - 2026-12-13
+
+Opt-in growth limits, `mongo-sync:analyse` diagnostics and native parity tests.
+
+### Added
 - Opt-in growth limits (`limits.max_relationship_items`, `max_targets_per_write`, `max_embedded_copies`, `max_target_document_bytes`; `null` = unlimited, the default): a write over a limit throws `SyncLimitExceededException` (an `InvalidRequestException`) before the document or any target is written; `SyncTargetJob` checks them before its first write and fails with the same message. Never a silent truncation. See [docs/4.x/operations.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/operations.md#growth-limits).
 - `mongo-sync:analyse`: `--deep` (stale, duplicate and orphan copies), `--dry-run` (lists the repair jobs with their targets, dispatches nothing), `--remove-orphans` (with `--deep --fix`), `--model`, `--ids`, `--limit` and `--format=json` (ids, counts and names only, no stored value or exception message). New exit codes: `2` for invalid options (nothing is read), `3` for a scan stopped by `--limit` without findings. See [docs/4.x/operations.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/operations.md#analyse-and-repair).
 - `mongo-sync:sync-collection --dry-run` counts the jobs it would dispatch.
 - `mongo-sync:benchmark --payload=<bytes>` stores a filler field in each inserted document.
 - Differential tests against `mongodb/laravel-mongodb` embedded relations and [docs/4.x/native-interoperability.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/native-interoperability.md) (supported and unsupported APIs).
-- `mongo-sync:watch` (opt-in): syncs the targets of writes made outside the package (raw driver, other services) from a MongoDB change stream on an allowlist of source models (`change_streams.models` or `--model`). Replica set or sharded cluster; pre-images checked at start; at-least-once with the resume token stored after each sync; external writes get the next source revision before their sync, so their copies are ordered with the package's writes; one active process per `--name` through a lease (`--wait` stands by); reopening after network and failover errors with exponential backoff; retries, then `on_failure` `stop` or `dead_letter`; graceful stop on `SIGTERM` / `--memory` / `--timeout`; `--status [--json]` (lag, lease, failures); `ChangeStreamReconnecting` and `ChangeEventFailed` events; drop / rename / invalidate / lost history exit `2` and ask for `mongo-sync:analyse --fix` then `--reset`. See [docs/4.x/change-streams.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/change-streams.md).
-- Experimental, opt-in (`nested_targets.enabled`, default off): declared nested targets. A relationship can list `nestedTargets` paths of its target (for example `sections.articles`, `meta.pick`) where copies of the source are refreshed in place and removed on move / delete, on the synchronous and the background path (`NestedTargetSyncJob`). Paths are validated (allowlisted segments, `max_depth` 3, cycles rejected) and a write reaching more than `max_targets` targets throws `NestedTargetBudgetExceededException` before anything is written. No nested copy is ever placed by the package. See [docs/4.x/nested-targets.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/nested-targets.md).
+
+### Changed
+- `mongo-sync:benchmark` is labelled as a CRUD diagnostic (the comparative benchmark lives in `offline-agency/laravel-mongodb-blog`); its table reports the operations timed, the total and the average per operation.
+
+### Fixed
+- `mongo-sync:benchmark` divided the batched read time (one query per chunk of up to 250 documents) by the number of documents: the read average is now per query.
+
+
+## [4.3.0] - 2026-12-12
+
+Opt-in durable background sync and the 4.x documentation.
+
+### Added
+- Opt-in durable background sync (roadmap F09, [docs/4.x/durable-sync.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/durable-sync.md)): `durable_sync => 'outbox'` records one outbox intent per relationship in the source's database, in the MongoDB transaction of the source write (plain `save()` / `delete()` of a model with targets included), instead of pushing `SyncTargetJob`; `php artisan mongo-sync:outbox` applies the intents at least once (atomic claim with a lease, acknowledgement by the lease owner only, exponential backoff, dead letters after `outbox.max_attempts`, pruning after `outbox.retention_days`, `--setup` for the indexes, `--requeue-dead`). A standalone server is refused with `DurableSyncException` before anything is written; `'outbox_best_effort'` accepts a non-atomic intent there. New config keys `durable_sync` and `outbox.*`, `SyncTargetJob::make()`. Off by default: nothing changes without the option.
+
+### Documentation
+- README rewritten for 4.x; new 4.x guides (inverse embedded relationship sync, queued sync, denormalized read models, EmbedsOne / EmbedsMany propagation, FAQ, alternatives) whose examples are executed by `tests/Docs`.
+- Documentation checks (`composer docs:check`), `llms.txt` / `llms-full.txt` (`composer docs:llms`), and a weekly external link check.
+
+
+## [4.2.0] - 2026-12-12
+
+Stale-write protection of target copies and the `clean_embeds_one_targets` option. See [docs/4.x/concurrency.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/concurrency.md) and [UPGRADE-4.2.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/UPGRADE-4.2.md) (new stored fields, no API removed).
+
+### Added
+- `clean_embeds_one_targets` option (`MONGO_AUTO_SYNC_CLEAN_EMBEDS_ONE_TARGETS`, default `false`): the synchronous path also removes the source from the `EmbedsOne` targets it stops referencing (`updateWithSync()` moves and `null`) and when it is deleted (`destroyWithSync()`, `batchHandleSubTarget()`), as the background path always does, so both paths leave the same documents (`tests/Concurrency/SyncQueueParityTest.php`: create, update, move, null, delete, repeated delete, SoftDeletes, `EmbedsOne` and `EmbedsMany`). Without it the synchronous path keeps the 3.x behaviour documented in 4.0 / 4.1 (the `EmbedsOne` copy stays); nothing that was kept before is removed unless the option is set. Only the copy of the source itself is removed: an `EmbedsOne` that holds another source is left as is.
 
 ### Changed
 - Sources of target sync (an `MDModel` with an `EmbedsOne` / `EmbedsMany` relationship that has a target) store `_sync_revision` (`1` on insert, incremented atomically by every update through the model, documents written by 4.1 included) and `_sync_epoch` (a random incarnation token set on insert); targets store `_sync_refs`, the revision, incarnation and state of each copy written on them. `_sync_epoch` and `_sync_refs` are hidden from `toArray()` / `toJson()` (`MDModel::getHidden()`); the mini models are unchanged. No migration: documents without these fields count as older than any revision and get them with their next write; 4.1 ignores them (rollback: drain the queues, `$unset` the fields if wanted).
 - `destroyWithSync()` removes the target copies after the delete query (4.1: right before it), from the stored state, as the background job does: a hard-deleted source leaves a deletion of its incarnation on its targets, a soft-deleted one a removal at its revision. A `deleted` listener now sees the copies still on the targets.
 - `storeWithSync()` / `updateWithSync()` with synchronous target writes read the revision of the saved source once (one more `find` per call).
 - `SyncTargetJob` payload version 3: carries the incarnation of the source (`sourceEpoch`); jobs queued by 4.1 (version 2) still run.
-- `mongo-sync:benchmark` is labelled as a CRUD diagnostic (the comparative benchmark lives in `offline-agency/laravel-mongodb-blog`); its table reports the operations timed, the total and the average per operation.
 
 ### Fixed
 - Stale writes of target copies ([roadmap B](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/compatibility/roadmap.md#b-concurrency-p1)): a writer that read an older state of a source (an interleaved `updateWithSync()`, a delayed, reordered, retried or duplicated `SyncTargetJob`) could overwrite the copy of a newer state, add back a reference removed meanwhile (A -> B -> C moves run out of order) or the copy of a deleted source. Every target write is now stamped with the revision and incarnation of the source state it comes from and applied only when the target holds no newer state of that source (one pipeline update, atomic per document; a compare-and-set protocol on Queryable Encryption collections). A source inserted again with the `_id` of a deleted one is synced as a new document. Guarantees and limits: [docs/4.x/concurrency.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/concurrency.md).
 - An update of a source kept the position of its copy in the `EmbedsMany` lists of its targets on the pipeline path only (de28a21): on a target collection that uses Queryable Encryption the copy was still pulled and pushed back at the end of the list. It is now replaced in place (an array filter; the positional operator under `w=0`, which refuses array filters). Copies of the same source already duplicated in an encrypted list are each replaced in place, not merged.
-- `mongo-sync:benchmark` divided the batched read time (one query per chunk of up to 250 documents) by the number of documents: the read average is now per query.
 
 ### Security
 - Low (S4, log injection): `InvalidRequestException("Field ... is not writable in relationship ...")` echoed a key of the client's referenced-relationship payload verbatim, so a key with line breaks forged log lines in an application that logs the exception (4.0.0 states that error messages do not include the payload). A plain field name is still quoted as before; any other key is shown as a JSON string of its first 64 characters, control and non-ASCII characters escaped (see [UPGRADE-4.2.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/UPGRADE-4.2.md)).
-
-### Documentation
-- README rewritten for 4.x; new 4.x guides (inverse embedded relationship sync, queued sync, denormalized read models, EmbedsOne / EmbedsMany propagation, FAQ, alternatives) whose examples are executed by `tests/Docs`.
-- Documentation checks (`composer docs:check`), `llms.txt` / `llms-full.txt` (`composer docs:llms`), and a weekly external link check.
 
 ### Known issues
 - Without `clean_embeds_one_targets` the synchronous path still leaves the source in the `EmbedsOne` targets it stops referencing or when it is deleted, while the background path removes it (4.0 / 4.1 known issue, unchanged by default).
 - Stale-write protection does not cover writes made outside the package (raw collection writes, `increment()`, mass updates), copies written by `updateRelationWithSync()` / `removeRelationWithSync()`, nor `target_additional_data`; `_sync_refs` entries are never pruned; under `w=0` on a Queryable Encryption collection the writes are not stamped. Details in [docs/4.x/concurrency.md](https://github.com/offline-agency/laravel-mongo-auto-sync/blob/master/docs/4.x/concurrency.md#what-is-not-guaranteed).
 - The 4.0.0 known issue "Two `SyncTargetJob`s of the same source running at the same time can leave the older mini model on a target" is fixed.
-
 
 ## [4.1.0] - 2026-12-12
 
@@ -4374,7 +4410,7 @@ Results are published only from committed JSON files under `docs/benchmarks/` (s
 php artisan mongo-sync:benchmark "App\Models\Article" 1000
 ```
 
-What the report means (Unreleased, after 4.1.0):
+What the report means (since 4.4.0):
 
 - The documents hold only what the model sets on `save()` (usually `_id` and timestamps) unless `--payload=<bytes>` (0 - 1048576) adds a `benchmark_payload` filler field of that size; the first line states which.
 - Each row reports the number of operations it timed, the total and the average per operation. Insert, Update and Delete are one operation per document. **Read is batched**: one query per chunk of up to 250 documents, so its operation count is the number of queries and its average is per query (4.1 divided the read total by the number of documents, which understated the cost of a query).

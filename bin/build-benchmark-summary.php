@@ -147,7 +147,7 @@ function summary(array $runs): string
     $lines[] = '- One machine per run, one client, no concurrency: the numbers compare designs, they do not predict your production latency. Every run checks that the five implementations return the same data and keep both directions of every link consistent.';
     $order = $scale['link_order']['order_only_differences'] ?? [];
     if (array_filter($order) !== []) {
-        $lines[] = sprintf('- v4.1.0 does not keep the order of an EmbedsMany list when a copied source changes (the copy moves to the end; fixed in the Unreleased version): the run counted %s order-only differences, checked with `--link-order=unordered`.', implode(', ', array_map(fn ($a, $n) => NAMES[$a]." $n", array_keys(array_filter($order)), array_filter($order))));
+        $lines[] = sprintf('- v4.1.0 does not keep the order of an EmbedsMany list when a copied source changes (the copy moves to the end; fixed in 4.2.0): the run counted %s order-only differences, checked with `--link-order=unordered`.', implode(', ', array_map(fn ($a, $n) => NAMES[$a]." $n", array_keys(array_filter($order)), array_filter($order))));
     }
 
     return implode("\n", $lines)."\n";

@@ -1,6 +1,6 @@
 # External writes through a change stream: `mongo-sync:watch` (F22)
 
-Status: **supported, opt-in** (Unreleased). Nothing runs unless you start the command. Without it, writes made
+Status: **supported, opt-in** (since 4.5.0). Nothing runs unless you start the command. Without it, writes made
 outside the package (raw driver calls, other services, `mongosh`, imports) are not propagated to the targets, as in
 4.1.
 

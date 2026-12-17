@@ -8,7 +8,7 @@ A concise path. The details are in [UPGRADE-4.0.md](../../UPGRADE-4.0.md) (3.x t
 - Drain the queue: 3.x `SyncTargetJob`s cannot be unserialised by 4.x.
 
 ```bash
-composer require offline-agency/laravel-mongo-auto-sync:^4.1
+composer require offline-agency/laravel-mongo-auto-sync:^4.6
 ```
 
 ## 2. Driver: `jenssegers/mongodb` to `mongodb/laravel-mongodb` 5

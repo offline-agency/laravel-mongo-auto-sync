@@ -13,7 +13,7 @@ The branches named in the 2026-10-10 triage (A `fix/upstream-compatibility`, B `
 | --- | --- | --- | --- |
 | #42 | Refactor target synchronization to Observer pattern | RESOLVED on `develop` (opt-in background sync), close on release | #89 |
 | #43 | Command Analyse Database | RESOLVED on `develop` for the contract below, close on release | #92 |
-| #44 | Add benchmark result on Readme | OPEN: no results yet; the command's data-loss defect is fixed (#105, merged); SoftDeletes leftovers fixed in 4.1.0 (unreleased) | roadmap H, #105 |
+| #44 | Add benchmark result on Readme | OPEN: no results yet; the command's data-loss defect is fixed (#105, merged); SoftDeletes leftovers fixed in 4.1.0 | roadmap H, #105 |
 | #45 | Enable/disable sync between collections on save | RESOLVED on `develop`, close on release | #94 |
 | #46 | Support for referenced relationships | RESOLVED on `develop` for the contract in [referenced-relationships.md](../referenced-relationships.md), close on release: #93, completion #99 (merged 2026-12-10), write guarantees #106 (merged 2026-12-11: opt-in transaction, revisions, client ids, constrained writes) | #93, #99, #106 |
 | #47 | Enable/disable sync between collections on delete | RESOLVED on `develop`, close on release | #89 (background path), #94 |

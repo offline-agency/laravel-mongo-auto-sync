@@ -1,4 +1,4 @@
-# Upgrading from 4.1 to 4.2 (Unreleased)
+# Upgrading from 4.1 to 4.2
 
 No code change is required. Read the points below before deploying.
 

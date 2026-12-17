@@ -1,6 +1,6 @@
 # Operations runbook: growth limits, analyse and repair, exit codes
 
-What to configure and run to keep the denormalized copies of `offline-agency/laravel-mongo-auto-sync` bounded and consistent in production. Everything below is in the Unreleased version after 4.1.0 (see [CHANGELOG](../../CHANGELOG.md#unreleased)); every option is opt-in and the defaults keep the 4.1 behaviour.
+What to configure and run to keep the denormalized copies of `offline-agency/laravel-mongo-auto-sync` bounded and consistent in production. Everything below is available since 4.4.0 (see [CHANGELOG](../../CHANGELOG.md#440---2026-12-13)); every option is opt-in and the defaults keep the 4.1 behaviour.
 
 ## Growth limits
 

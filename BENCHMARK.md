@@ -231,7 +231,7 @@ Results are published only from committed JSON files under `docs/benchmarks/` (s
 php artisan mongo-sync:benchmark "App\Models\Article" 1000
 ```
 
-What the report means (Unreleased, after 4.1.0):
+What the report means (since 4.4.0):
 
 - The documents hold only what the model sets on `save()` (usually `_id` and timestamps) unless `--payload=<bytes>` (0 - 1048576) adds a `benchmark_payload` filler field of that size; the first line states which.
 - Each row reports the number of operations it timed, the total and the average per operation. Insert, Update and Delete are one operation per document. **Read is batched**: one query per chunk of up to 250 documents, so its operation count is the number of queries and its average is per query (4.1 divided the read total by the number of documents, which understated the cost of a query).

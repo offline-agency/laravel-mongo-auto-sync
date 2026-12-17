@@ -1,6 +1,6 @@
 # Known limitations
 
-The known issues of 4.x, grouped by area. The authoritative lists are the "Known issues" sections of the CHANGELOG, for [4.1.0](../../CHANGELOG.md#known-issues) and [4.0.0](../../CHANGELOG.md#known-issues-1); a 4.0.0 issue fixed in 4.1 is not repeated here.
+The known issues of 4.x, grouped by area. The authoritative lists are the "Known issues" sections of the CHANGELOG, for [4.2.0](../../CHANGELOG.md#known-issues), [4.1.0](../../CHANGELOG.md#known-issues-1) and [4.0.0](../../CHANGELOG.md#known-issues-2); an issue fixed in a later version is not repeated here.
 
 ## Sync scope
 

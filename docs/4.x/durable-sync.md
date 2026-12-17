@@ -1,6 +1,6 @@
 # Durable background sync (outbox)
 
-Opt-in since the release after 4.1.0 (roadmap F09; design: [durable-sync-delivery.md](../architecture/durable-sync-delivery.md)). It changes nothing unless `durable_sync` is set: by default, background sync pushes `SyncTargetJob` to the queue exactly as in 4.1.
+Opt-in since 4.3.0 (roadmap F09; design: [durable-sync-delivery.md](../architecture/durable-sync-delivery.md)). It changes nothing unless `durable_sync` is set: by default, background sync pushes `SyncTargetJob` to the queue exactly as in 4.1.
 
 ## The gap it closes
 
